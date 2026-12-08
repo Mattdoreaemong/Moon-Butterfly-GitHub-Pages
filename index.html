@@ -1,0 +1,2839 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moon Butterfly</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: #091114; color: #eee4cf; font: 15px system-ui, sans-serif; }
+  main { position: relative; width: min(100%, calc(100svh * 16 / 9)); container-type: inline-size; }
+  .scene { position: relative; aspect-ratio: 1920 / 1080; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .game-logo { position: absolute; top: 36.7%; left: 1.1%; width: 22.5%; height: auto; pointer-events: none; }
+  .game-logo-glint { aspect-ratio: var(--logo-ratio); mix-blend-mode: plus-lighter; mask: var(--logo-mask) center / 100% 100% no-repeat; background-size: 300% 100%; }
+  .game-logo-face { background-image: linear-gradient(130deg, transparent 34%, #e6b8ff2e 43%, #fff2dc88 50%, #ffe6cf2e 57%, transparent 66%); animation: logo-face-sweep 6s cubic-bezier(.34,.12,.63,.92) infinite; }
+  .game-logo-rim { background-image: linear-gradient(130deg, transparent 34%, #ffc36648 44%, #fff1a9be 50%, #ffc36648 57%, transparent 66%); animation: logo-rim-sweep 6s cubic-bezier(.34,.12,.63,.92) infinite; }
+  @keyframes logo-face-sweep { 0%, 4% { background-position: 100% 0; } 39%, 100% { background-position: 0% 0; } }
+  @keyframes logo-rim-sweep { 0%, 39% { background-position: 0% 0; } 74%, 100% { background-position: 100% 0; } }
+  @media (prefers-reduced-motion: reduce) { .game-logo-glint { display: none; } }
+  .game-logo-stars { aspect-ratio: var(--logo-ratio); mix-blend-mode: plus-lighter; }
+  .game-logo-star { position: absolute; left: var(--x); top: var(--y); width: var(--size); aspect-ratio: 1; opacity: 0; background: radial-gradient(circle, #fff9e7 10%, #ffe2a7 43%, transparent 73%); clip-path: polygon(50% 0, 59% 40%, 100% 50%, 59% 60%, 50% 100%, 41% 60%, 0 50%, 41% 40%); animation: logo-star-twinkle 6s var(--delay) ease-in-out infinite; }
+  @keyframes logo-star-twinkle {
+    0%, 74%, 84%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(.35) rotate(12deg); }
+    78% { opacity: .92; transform: translate(-50%, -50%) scale(1.15) rotate(0); }
+    81.33% { opacity: .22; transform: translate(-50%, -50%) scale(.66) rotate(-8deg); }
+  }
+  @media (prefers-reduced-motion: reduce) { .game-logo-stars { display: none; } }
+  #day-lake { position: absolute; inset: 0; pointer-events: none; }
+  .is-free-spin #day-lake { display: none; }
+  .scene:not(.is-free-spin) #water-reflection { display: none; }
+  #water-reflection { position: absolute; left: 40%; top: 77%; width: 20%; height: 19%; pointer-events: none; mix-blend-mode: screen; }
+  .bonus-particle-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background: #170d394f; }
+  .bonus-particle-layer.is-panel-exit { background: transparent; }
+  #bonus-particles { will-change: transform, filter; }
+  .scene::after { content: ''; position: absolute; inset: 0; background: #fff8ef; opacity: var(--bonus-flash, 0); pointer-events: none; }
+  #moon-multiplier { position: absolute; left: 50%; top: 15.5%; transform: translate(-50%, -50%); color: #c1ebff; font: 900 clamp(14px, 4cqw, 60px) Georgia, serif; line-height: 1; text-shadow: 0 3px 4px #061e48, 0 0 .25em #16477e, 0 0 .52em #4c9fe4; pointer-events: none; }
+  #moon-ambient { position: absolute; left: 49.85%; top: 15.35%; width: 11%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; mix-blend-mode: screen; box-shadow: 0 0 1.2cqw #83baff78, inset 0 0 .7cqw #c9deff62; opacity: .5; }
+  #moon-ambient:not([hidden]) { animation: moon-breathe 5.8s ease-in-out infinite; }
+  .moon-ambient-arc { position: absolute; inset: -5%; border-radius: 50%; background: conic-gradient(from 35deg, transparent 4%, #adceff66 15%, #e0f4ffeb 19%, transparent 25%, transparent 57%, #c0a7ff50 70%, transparent 82%); mask-image: radial-gradient(circle, transparent 59%, black 65%, black 68%, transparent 72%); animation: moon-orbit 17s linear infinite; }
+  .moon-ambient-arc + .moon-ambient-arc { inset: -12%; opacity: .45; animation: moon-orbit 26s linear -9s infinite reverse; }
+  @keyframes moon-breathe { 0%, 100% { opacity: .4; } 50% { opacity: .76; } }
+  @keyframes moon-orbit { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) {
+    #moon-ambient:not([hidden]), .moon-ambient-arc, .moon-ambient-arc + .moon-ambient-arc { animation: none; }
+  }
+  #moon-energy { position: absolute; left: 49.85%; top: 15.35%; width: 10.5%; aspect-ratio: 1; transform: translate(-50%, -50%); opacity: 0; border-radius: 50%; pointer-events: none; mix-blend-mode: screen; box-shadow: 0 0 1.3cqw #a29fff, inset 0 0 .85cqw #d9d4ff; }
+  #moon-glass { position: absolute; left: 49.85%; top: 15.35%; width: 10.55%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; background: radial-gradient(ellipse at 31% 22%, #fff8fdc8, #bbddff59 13%, transparent 34%), radial-gradient(circle at 42% 38%, transparent 39%, #90afff37 64%, #eee5ffb3 92%, #f5eeff 98%); box-shadow: inset -.24cqw -.3cqw .75cqw #301762bd, inset .15cqw .15cqw .44cqw #fff8efae, 0 0 .65cqw #a6baff7a; }
+  .moon-energy-core { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(ellipse at 48% 55%, #fff4ffa0 0%, #c88aff60 28%, #674bff00 65%), conic-gradient(from 30deg, transparent 0%, #8e98ff20 20%, #e5bfffac 35%, transparent 44%, #8093ff50 65%, #d2cfff90 73%, transparent 86%); }
+  #moon-impact { position: absolute; left: 49.85%; top: 15.35%; width: 10.5%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; mix-blend-mode: screen; }
+  .moon-impact-ring, .moon-impact-rays, .moon-impact-spark { position: absolute; opacity: 0; }
+  .moon-impact-ring { inset: 0; border: .3cqw solid #fff4bf; border-radius: 50%; box-shadow: 0 0 .6cqw #fca650, inset 0 0 .5cqw #c783ff; }
+  .moon-impact-rays { inset: -15%; background: radial-gradient(circle, #fffdf1 2%, #ffe9aa 11%, #ffc27985 24%, transparent 51%), repeating-conic-gradient(from 11deg, transparent 0deg 14deg, #ffe8bced 16deg, transparent 19deg 32deg); mask-image: radial-gradient(circle, #000 0%, #000 12%, #000a 35%, transparent 69%); border-radius: 50%; }
+  .moon-impact-corona { position: absolute; inset: -9%; opacity: 0; border-radius: 50%; background: radial-gradient(circle, #f0fbff 4%, #c2e7ff85 24%, #978dff60 40%, transparent 69%), repeating-conic-gradient(from 17deg, #d8f3ffb0 0deg 2deg, transparent 5deg 18deg); mask-image: radial-gradient(circle, black 10%, #000c 30%, transparent 70%); }
+  .moon-impact-spark { left: 49%; top: 47%; width: 2.3%; height: 10%; background: linear-gradient(transparent, #ffe3a1 57%, #fff 73%, transparent); }
+  .moon-impact-spark:nth-child(3n) { background: linear-gradient(transparent, #abe4ff 53%, #fff 73%, transparent); }
+  #free-spin-label { position: absolute; left: 50%; top: 27%; transform: translateX(-50%); color: #fff0c5; padding: .35em .65em; font-size: clamp(7px, 1.15cqw, 15px); white-space: nowrap; pointer-events: none; }
+  .bonus-intro { position: absolute; inset: 0; background: #0d102aa3; align-items: center; justify-content: center; }
+  .bonus-intro:not([hidden]) { display: flex; }
+  .bonus-intro section { position: relative; width: 53%; aspect-ratio: 1635 / 962; background: url("./assets/ee6bf1d4f9ccbf34cd4249f6.png") center / 100% 100% no-repeat; text-align: center; }
+  .bonus-intro section { isolation: isolate; }
+  .bonus-intro section::before { content: ''; position: absolute; inset: -12%; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 42%, #749dff55, #624add29 49%, transparent 72%); mix-blend-mode: screen; animation: nudge-halo 4.6s ease-in-out infinite alternate; }
+  #bonus-gold-light { position: absolute; inset: 0; mix-blend-mode: plus-lighter; pointer-events: none; }
+  .bonus-motes { position: absolute; inset: -12% -9%; pointer-events: none; }
+  .bonus-mote { position: absolute; width: var(--size); aspect-ratio: 1; border-radius: 50%; background: #e4eeff; box-shadow: 0 0 5px 2px #a7ffe69e; mix-blend-mode: screen; opacity: .32; animation: nudge-mote var(--speed) var(--delay) ease-in-out infinite; }
+  #night-fireflies { display: none; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .is-free-spin #night-fireflies { display: block; }
+  .night-firefly { position: absolute; width: var(--size); aspect-ratio: 1; border-radius: 50%; background: #efffee; box-shadow: 0 0 5px 2px #97ffd9b0, 0 0 11px 3px #65e6b94d; opacity: .36; animation: firefly-drift var(--speed) var(--delay) ease-in-out infinite; }
+  @keyframes firefly-drift {
+    0%, 100% { opacity: .10; transform: translate(0, 0); }
+    24% { opacity: .75; transform: translate(var(--dx), calc(var(--dy) * .35)); }
+    51% { opacity: .23; transform: translate(calc(var(--dx) * .5), var(--dy)); }
+    76% { opacity: .60; transform: translate(calc(var(--dx) * -.55), calc(var(--dy) * .72)); }
+  }
+  @media (prefers-reduced-motion: reduce) { .night-firefly { animation: none; } }
+  @keyframes nudge-halo { from { opacity: .38; } to { opacity: .79; } }
+  @keyframes nudge-mote { 0%, 100% { opacity: 0; transform: translate(0, 8px); } 52% { opacity: .78; } 85% { transform: translate(7px, -17px); } }
+  @media (prefers-reduced-motion: reduce) { .bonus-intro section::before, .bonus-mote { animation: none; } }
+  .bonus-intro-copy { position: absolute; inset: 32% 19% 14%; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; }
+  .bonus-intro h2 { margin: 0; font: 700 clamp(10px, 3.15cqw, 46px)/1.05 Georgia, serif; filter: drop-shadow(0 2px 3px #060d29); }
+  .bonus-intro p { margin: 0; max-width: 33ch; font-size: clamp(7px, 1.35cqw, 19px); line-height: 1.4; text-wrap: balance; }
+  .bonus-intro h2, .bonus-intro p, #bonus-start span { background-clip: text; color: transparent; }
+  .bonus-intro h2 { background-image: linear-gradient(#fffaf0 8%, #ffe8b5 46%, #e9b66c 90%); }
+  .bonus-intro p { background-image: linear-gradient(#fcfaff 10%, #c7d6ff 100%); }
+  #bonus-start { position: relative; isolation: isolate; min-width: 42%; padding: .37em .75em; border: 1px solid #ffe3a3; border-radius: .42em; background: linear-gradient(#ffe3a1, #c59149); color: #29172b; font: 700 clamp(8px, 1.6cqw, 23px)/1.1 Georgia, serif; box-shadow: 0 2px 0 #85572e; }
+  #bonus-start span { background-image: linear-gradient(105deg, transparent 37%, #fff8dc 49%, #fff2bd 53%, transparent 64%), linear-gradient(#63361c, #281426); background-size: 300% 100%, 100% 100%; background-position: 0% 0, 0 0; }
+  #bonus-start::before { content: ''; position: absolute; inset: 2px; border: 1px solid #9b5c32a6; border-radius: .28em; pointer-events: none; }
+  #bonus-start::after { content: ''; position: absolute; inset: 0; padding: 2px; border-radius: inherit; background: linear-gradient(110deg, transparent 34%, #fff6c3 48%, #fff 51%, transparent 63%) 100% 0 / 280% 100%; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; mix-blend-mode: plus-lighter; pointer-events: none; }
+  .bonus-intro:not([hidden]) #bonus-start::after { animation: start-gold-sweep 3.4s ease-in-out infinite; }
+  .bonus-intro:not([hidden]) #bonus-start span { animation: start-text-sweep 3.4s ease-in-out infinite; }
+  @keyframes start-gold-sweep { 0%, 8% { background-position: 100% 0; } 41%, 100% { background-position: 0% 0; } }
+  @keyframes start-text-sweep { 0%, 46% { background-position: 0% 0, 0 0; } 77%, 100% { background-position: 100% 0, 0 0; } }
+  @media (prefers-reduced-motion: reduce) { .bonus-intro:not([hidden]) #bonus-start::after, .bonus-intro:not([hidden]) #bonus-start span { animation: none; } }
+  #bonus-start:hover { background: linear-gradient(#fff2c6, #ddb475); }
+  #free-spins-left { position: absolute; isolation: isolate; left: 12.35%; top: 56%; transform: translateX(-50%) scale(1.2); border: 1px solid #bb8757; border-radius: .48em; padding: .52em 1.05em; background: radial-gradient(ellipse at 50% 0%, #48517b80, transparent 72%), linear-gradient(155deg, #33254c 0%, #191730 51%, #251a39 100%); color: #f3d8af; box-shadow: inset 0 0 0 2px #110e23, inset 0 0 0 3px #ad7d5455, 0 3px 7px #0910209c; font: 700 clamp(6px, 1.12cqw, 16px)/1.15 Georgia, serif; white-space: nowrap; pointer-events: none; }
+  #free-spins-left::before, #free-spins-left::after, .bonus-score.is-total::before, .bonus-score.is-total::after { content: ''; position: absolute; top: 50%; width: .39em; height: .39em; background: linear-gradient(135deg, #f6d8a3, #85502f); border: 1px solid #c28c62; transform: translate(-50%, -50%) rotate(45deg); }
+  #free-spins-left::before, .bonus-score.is-total::before { left: 0; }
+  #free-spins-left::after, .bonus-score.is-total::after { left: 100%; }
+  #free-spins-left:not([hidden]) { display: inline-flex; align-items: center; gap: .48em; }
+  #free-spins-left [data-shine] { line-height: 1; }
+  #free-spins-left strong { padding-left: .52em; transform: translateY(-.025em); font-variant-numeric: lining-nums tabular-nums; border-left: 1px solid #b78f635e; color: #c7ecff; text-shadow: 0 0 .45em #6194dd8c; font-size: 1.28em; }
+  .free-spin-press-glow, .free-spin-border-sweep { position: absolute; pointer-events: none; mix-blend-mode: plus-lighter; }
+  .free-spin-press-glow { inset: 2px; border-radius: .33em; opacity: 0; background: radial-gradient(ellipse at center, #df9cffd8 0%, #aa52ff80 36%, transparent 78%); }
+  .free-spin-border-sweep { inset: -1px; padding: 2px; border-radius: inherit; background: linear-gradient(139deg, transparent 34%, #e29a4260 44%, #fff0a8b0 50%, #e29a4245 57%, transparent 67%) 100% 0 / 300% 100%; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
+  #free-spins-left [data-shine] { position: relative; }
+  #free-spins-left [data-shine]::after { content: attr(data-shine) / ""; position: absolute; inset: 0; padding: inherit; color: transparent; text-shadow: none; background: linear-gradient(139deg, transparent 34%, #e79e4d40 44%, #fff6bca0 50%, #e79e4d35 57%, transparent 67%) 100% 0 / 300% 100%; background-clip: text; mix-blend-mode: plus-lighter; pointer-events: none; }
+  #free-spins-left:not([hidden]) .free-spin-border-sweep, #free-spins-left:not([hidden]) [data-shine]::after { animation: free-spin-gold-sweep 6s cubic-bezier(.36,.15,.62,.88) infinite; }
+  @keyframes free-spin-gold-sweep { 0%, 21% { background-position: 100% 0; } 65%, 100% { background-position: 0% 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    #free-spins-left:not([hidden]) .free-spin-border-sweep, #free-spins-left:not([hidden]) [data-shine]::after { animation: none; }
+  }
+  #progressive-multiplier { position: absolute; left: 50%; top: 84.5%; transform: translate(-50%, -50%); padding: .3em .9em; border: 1px solid #d4a16b; border-radius: 999px; background: linear-gradient(#36234e, #17152d); box-shadow: inset 0 0 0 2px #e7a76530, 0 0 .7em #7e49a770; color: #ffe7ac; font: 700 clamp(8px, 1.3cqw, 18px)/1.2 Georgia, serif; white-space: nowrap; pointer-events: none; }
+  #progressive-multiplier:not([hidden]) { display: inline-flex; align-items: center; gap: .62em; }
+  #progressive-multiplier > span, #progressive-multiplier strong { line-height: 1; }
+  #progressive-multiplier strong { font-size: 1.32em; font-variant-numeric: lining-nums tabular-nums; transform: translateY(-.025em); }
+  #bonus-score-beam { position: absolute; height: clamp(40px, 6cqw, 88px); margin-top: clamp(-44px, -3cqw, -20px); transform-origin: left center; border-radius: 50%; pointer-events: none; mix-blend-mode: plus-lighter; background: linear-gradient(90deg, transparent, var(--beam-color) 14%, #fffdf0 68%, transparent) center / 100% 24% no-repeat; filter: drop-shadow(0 0 8px var(--beam-color)) drop-shadow(0 0 22px var(--beam-color)); }
+  #bonus-score-beam svg { display: block; width: 100%; height: 100%; overflow: visible; color: var(--beam-color); }
+  .score-beam-arc { fill: none; stroke: currentColor; stroke-width: 2.2; vector-effect: non-scaling-stroke; }
+  .score-beam-core { stroke: #fffdef; stroke-width: 4; }
+  .score-beam-spark { fill: #fff4c6; }
+  #bonus-impact-ring { position: absolute; pointer-events: none; transform: translate(-50%, -50%); width: 14%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, transparent 44%, color-mix(in srgb, var(--impact-color) 14%, transparent) 54%, color-mix(in srgb, var(--impact-color) 52%, transparent) 62%, color-mix(in srgb, var(--impact-color) 15%, transparent) 69%, transparent 76%); filter: blur(1px); mix-blend-mode: plus-lighter; }
+  .bonus-score, .bonus-score-transfer { position: absolute; left: 50%; transform: translate(-50%, -50%); color: #ffeaba; text-shadow: 0 2px 4px #27122f, 0 0 .4em #8547b7; font: 900 clamp(13px, 3cqw, 43px) Georgia, serif; text-align: center; pointer-events: none; white-space: nowrap; }
+  #free-spin-label, .bonus-score { border: 1px solid #cda16c; border-radius: 999px; background: #201838e8; }
+  .bonus-score { top: 93%; max-width: 28%; font-size: clamp(9px, 2.3cqw, 34px); line-height: 1; font-variant-numeric: lining-nums tabular-nums; padding: .33em .6em .37em; box-shadow: 0 0 1em #4f338a75; }
+  .bonus-score.is-moon-charged::after { content: ''; position: absolute; inset: -2px; border: 2px solid #daffff; border-radius: inherit; box-shadow: 0 0 .2em #e5ffff, 0 0 .48em .11em #7ce4ff, 0 0 .99em .27em #568bff, inset 0 0 .44em #a1deff; mix-blend-mode: plus-lighter; pointer-events: none; opacity: 0; animation: score-ice-border 2.55s .25s ease-out both; }
+  @keyframes score-ice-border {
+    0%, 100% { opacity: 0; }
+    13% { opacity: 1; }
+    29% { opacity: .62; }
+    55% { opacity: .92; }
+    73% { opacity: .54; }
+  }
+  .bonus-score.is-total::before, .bonus-score.is-total::after { width: clamp(3px, .53cqw, 7.5px); height: clamp(3px, .53cqw, 7.5px); }
+  .bonus-score.is-total:not([hidden]) { background-image: linear-gradient(128deg, transparent 33%, #b46dfa22 44%, #edb4ff70 51%, #a868f52a 58%, transparent 69%);
+    background-size: 310% 100%;
+    background-position: 100% 0;
+    animation: total-score-arrive 220ms cubic-bezier(.24,.72,.32,1) both, total-score-shine 5.4s .35s ease-in-out infinite; }
+  @keyframes total-score-shine {
+    0%, 7% { background-position: 100% 0; }
+    49%, 100% { background-position: 0% 0; }
+  }
+  @keyframes total-score-arrive {
+    from { opacity: .7; transform: translate(-50%, calc(-50% - .45em)); }
+    72% { opacity: 1; transform: translate(-50%, calc(-50% + .07em)); }
+    to { opacity: 1; transform: translate(-50%, -50%); }
+  }
+  @media (prefers-reduced-motion: reduce) { .bonus-score.is-total:not([hidden]) { animation: none; } }
+  .bonus-score-transfer { top: 15.5%; }
+  .bonus-score-transfer { color: #c1ebff; text-shadow: 0 3px 4px #061e48, 0 0 .4em #255a92; }
+  .reel-bell {
+    position: absolute;
+    top: calc(var(--board-top) + 2.91%);
+    width: 4.2%;
+    height: 24.4%;
+    pointer-events: none;
+  }
+  .reel-bell.left { left: calc(var(--board-left) - 6.4%); }
+  .reel-bell.right { right: calc(var(--board-left) - 6.4%); }
+  .lantern-joint, .lantern-piece { position: absolute; inset: 0; }
+  .lantern-joint { will-change: transform; }
+  .lantern-piece { background: url("./assets/6277df6af5e1ce7d8900705a.png") center / 100% 100% no-repeat; }
+  .lantern-hook { clip-path: inset(0 0 95%); }
+  .lantern-body { transform-origin: 50% 4.2%; }
+  .lantern-body > .lantern-piece { clip-path: inset(3.9% 0 44.5%); }
+  .lantern-body::after, .scenery-lantern {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse, #fff4cc 0%, #ffc96eb8 17%, #ff9d464d 40%, #ff983300 72%);
+    mix-blend-mode: screen;
+    opacity: .54;
+    animation: lantern-flicker 2.7s ease-in-out infinite;
+  }
+  .lantern-body::after { content: ''; left: 50%; top: 42%; width: 185%; height: 60%; }
+  .scenery-lantern { pointer-events: none; }
+  .scene:not(.is-free-spin) .scenery-lantern,
+  .scene:not(.is-free-spin) .lantern-body::after { display: none; }
+  .scene:not(.is-free-spin) .lantern-body > .lantern-piece { background-image: url("./assets/4d042cd037c45a8a1cb74bd8.png"); }
+  .scenery-lantern.temple { left: 87.25%; top: 53.45%; width: 4.5%; height: 8.8%; animation-delay: -.55s; }
+  .scenery-lantern.shore { left: 91.75%; top: 86.4%; width: 7.5%; height: 14%; animation-delay: -1.65s; }
+  .reel-bell.right .lantern-body::after { animation-delay: -.9s; }
+  @keyframes lantern-flicker {
+    0%, 100% { opacity: .34; }
+    22% { opacity: .86; }
+    38% { opacity: .49; }
+    58% { opacity: .92; }
+    79% { opacity: .57; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lantern-body::after, .scenery-lantern { animation: none; }
+  }
+  .lantern-chime { transform-origin: 50% 54.7%; }
+  .lantern-chime > .lantern-piece { clip-path: inset(54% 0 29.6%); }
+  .lantern-tassel { transform-origin: 50% 69.8%; }
+  .lantern-tassel > .lantern-piece { clip-path: inset(69.2% 0 0); }
+  .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; }
+  .actions p { margin: 0; }
+  .audio-controls { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 4px 16px 10px; }
+  .audio-controls label { display: inline-flex; align-items: center; gap: .55em; color: #efdbb6; }
+  .audio-controls input { width: clamp(80px, 14cqw, 155px); accent-color: #d2a06a; }
+  .audio-controls output { min-width: 3.5ch; font-variant-numeric: tabular-nums; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+  .reset { padding: 6px 12px; border: 1px solid #ad8d5e; background: #172022; color: inherit; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+  .reset:disabled { opacity: .5; cursor: default; }
+  #rulebook { width: min(1080px, 96vw); max-height: 92vh; color: #ebedf9; border: 1px solid #c79659; border-radius: 15px; padding: clamp(18px, 3.4vw, 46px); background: linear-gradient(#10172c22,#10172c66), url("./assets/f0c3c891619888836aafb89e.png") center / 100% 100%, #11182c; color-scheme: dark; }
+  #rulebook::backdrop { background: #050916d9; }
+  .rulebook-header { display: flex; justify-content: space-between; align-items: start; gap: 1rem; margin-bottom: 1.3rem; }
+  #rulebook h1 { margin: 0; font: 700 clamp(23px, 4vw, 37px)/1.2 Georgia, serif; color: #ffe5ad; }
+  #rulebook h2 { font-size: 1.1rem; margin: 0 0 .65rem; color: #ffe5ad; }
+  #rulebook p { margin: .5rem 0; line-height: 1.55; }
+  .rulebook-grid { display: grid; grid-template-columns: 1.08fr 1fr; gap: 12px; }
+  .rulebook-card { padding: 13px 15px; border: 1px solid #c7965959; border-radius: 10px; background: #11192eeb; }
+  .rulebook-lines { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .45em; }
+  .rulebook-lines figure { margin: 0; color: #ead6ae; text-align: center; font-size: .81rem; }
+  .rulebook-lines canvas { height: auto; }
+  #rulebook table { border-collapse: collapse; width: 100%; }
+  #rulebook :is(th,td) { padding: .33em .25em; text-align: center; border-bottom: 1px solid #43506a; }
+  #rulebook :is(th,td):first-child { text-align: left; }
+  .rulebook-symbol { display: inline-block; width: 44px; height: 44px; vertical-align: middle; margin-right: .55em; }
+  #rulebook td { padding-block: .1em; }
+  #rulebook dt .rulebook-symbol { width: 49px; height: 49px; }
+  .rulebook-special-icons { display: flex; gap: .8em; align-items: center; margin: .45em 0; }
+  .rulebook-special-icons .rulebook-symbol { width: 64px; height: 64px; margin-right: 0; }
+  #rulebook th { color: #ffe5ad; }
+  #rulebook dl { margin: 0; }
+  #rulebook dt { color: #ffe5ad; font-weight: 700; margin-top: .55em; }
+  #rulebook dd { margin: .14em 0 .5em; line-height: 1.45; }
+  @media(max-width: 690px) { .rulebook-grid { grid-template-columns: 1fr; } .rulebook-lines { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .play-controls { position: absolute; right: 2%; bottom: 3%; }
+  #spin { min-width: 5.5em; min-height: 36px; background: linear-gradient(#593758, #261b37); font-weight: 700; }
+  .test-tools { position: absolute; z-index: 2; right: 2%; top: 3%; bottom: 2%; pointer-events: none; }
+  .test-tools > * { pointer-events: auto; }
+  #test-toggle { display: grid; width: 42px; height: 42px; place-items: center; margin-left: auto; padding: 0; background: #211a32f5; }
+  #test-toggle svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  #test-panel { width: min(280px, 90cqw); max-height: calc(100% - 50px); margin-top: 8px; padding: 9px; overflow: auto; overscroll-behavior: contain; border: 1px solid #bf945f; border-radius: 10px; background: #211a32fa; box-shadow: 0 8px 22px #0905128f; }
+  #test-panel .buttons { flex-direction: column; }
+  #test-panel .buttons button { text-align: left; }
+  #test-panel .audio-controls { display: grid; padding: 10px 0; gap: 8px; }
+  #test-panel .audio-controls label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+  #test-panel .audio-controls input { width: 100%; min-width: 0; }
+  #test-panel small { display: block; line-height: 1.45; }
+  .status-sr { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .scene:has(#bonus-intro:not([hidden])) ~ :is(.play-controls, .test-tools) { visibility: hidden; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="reel-streak-2" x="-8%" y="-28%" width="116%" height="156%"><feGaussianBlur stdDeviation=".45 2.10"/></filter>
+  <filter id="reel-streak-4" x="-8%" y="-28%" width="116%" height="156%"><feGaussianBlur stdDeviation=".45 4.20"/></filter>
+  <filter id="reel-streak-6" x="-8%" y="-28%" width="116%" height="156%"><feGaussianBlur stdDeviation=".45 6.30"/></filter>
+  <filter id="reel-streak-8" x="-8%" y="-28%" width="116%" height="156%"><feGaussianBlur stdDeviation=".45 8.40"/></filter>
+  <filter id="reel-streak-10" x="-8%" y="-28%" width="116%" height="156%"><feGaussianBlur stdDeviation=".45 10.50"/></filter>
+</svg>
+<main>
+  <div class="scene">
+    <canvas width="1670" height="942" role="img" aria-label="산사 호숫가의 5릴 심볼 보드"></canvas>
+    <canvas id="day-lake" width="1670" height="942" aria-hidden="true"></canvas>
+    <div id="night-fireflies" aria-hidden="true"></div>
+    <img class="game-logo" src="./assets/ff3c85789c2e3a7a7a753ae9.png" alt="Moon Butterfly" draggable="false">
+    <span class="game-logo game-logo-glint game-logo-face" aria-hidden="true"></span>
+    <span class="game-logo game-logo-glint game-logo-rim" aria-hidden="true"></span>
+    <span class="game-logo game-logo-stars" aria-hidden="true">
+      <span class="game-logo-star" style="--x:30%;--y:11%;--size:5.4%;--delay:.05s"></span>
+      <span class="game-logo-star" style="--x:66%;--y:20%;--size:4.3%;--delay:.22s"></span>
+      <span class="game-logo-star" style="--x:8%;--y:80%;--size:4.7%;--delay:.43s"></span>
+      <span class="game-logo-star" style="--x:96%;--y:64%;--size:5.8%;--delay:.61s"></span>
+      <span class="game-logo-star" style="--x:52%;--y:83%;--size:3.8%;--delay:.52s"></span>
+      <span class="game-logo-star" style="--x:46%;--y:11%;--size:4%;--delay:.71s"></span>
+      <span class="game-logo-star" style="--x:80%;--y:83%;--size:4.6%;--delay:.77s"></span>
+      <span class="game-logo-star" style="--x:24%;--y:85%;--size:4.3%;--delay:.86s"></span>
+    </span>
+    <span id="free-spins-left" hidden role="status"><span class="free-spin-press-glow" aria-hidden="true"></span><span class="free-spin-border-sweep" aria-hidden="true"></span><span data-shine="Free Spins Left">Free Spins Left</span> <strong data-shine="0">0</strong></span>
+    <canvas id="water-reflection" width="334" height="180" aria-hidden="true"></canvas>
+    <span class="scenery-lantern temple" aria-hidden="true"></span>
+    <span class="scenery-lantern shore" aria-hidden="true"></span>
+    <span id="moon-glass" hidden aria-hidden="true"></span>
+    <span id="moon-ambient" hidden aria-hidden="true"><span class="moon-ambient-arc"></span><span class="moon-ambient-arc"></span></span>
+    <span id="moon-energy" hidden aria-hidden="true"><span class="moon-energy-core"></span></span>
+    <span id="moon-impact" hidden aria-hidden="true"><span class="moon-impact-ring"></span><span class="moon-impact-ring"></span><span class="moon-impact-rays"></span><span class="moon-impact-corona"></span></span>
+    <span id="moon-multiplier" hidden aria-hidden="true"></span>
+    <span id="free-spin-label" hidden></span>
+    <div class="reel-bell left" aria-hidden="true">
+      <span class="lantern-piece lantern-hook"></span>
+      <span class="lantern-joint lantern-body">
+        <span class="lantern-piece"></span>
+        <span class="lantern-joint lantern-chime">
+          <span class="lantern-piece"></span>
+          <span class="lantern-joint lantern-tassel"><span class="lantern-piece"></span></span>
+        </span>
+      </span>
+    </div>
+    <div class="reel-bell right" aria-hidden="true">
+      <span class="lantern-piece lantern-hook"></span>
+      <span class="lantern-joint lantern-body">
+        <span class="lantern-piece"></span>
+        <span class="lantern-joint lantern-chime">
+          <span class="lantern-piece"></span>
+          <span class="lantern-joint lantern-tassel"><span class="lantern-piece"></span></span>
+        </span>
+      </span>
+    </div>
+    <div class="bonus-particle-layer" hidden aria-hidden="true"><canvas id="bonus-particles" width="1670" height="942"></canvas></div>
+    <span id="bonus-score" class="bonus-score" hidden aria-hidden="true"></span>
+    <span id="progressive-multiplier" hidden><span>Spin Multiplier</span><strong>×1</strong></span>
+    <span id="bonus-score-beam" hidden aria-hidden="true"><svg></svg></span>
+    <span id="bonus-impact-ring" hidden aria-hidden="true"></span>
+    <span id="bonus-score-transfer" class="bonus-score-transfer" hidden aria-hidden="true"></span>
+    <div id="bonus-intro" class="bonus-intro" hidden><section aria-labelledby="bonus-intro-title">
+      <div class="bonus-motes" aria-hidden="true"></div>
+      <canvas id="bonus-gold-light" width="818" height="481" aria-hidden="true"></canvas>
+      <div class="bonus-intro-copy">
+        <h2 id="bonus-intro-title">Nudge Free Spins</h2>
+        <p>The Spin Multiplier increases with each spin. Mystery Tiles keep the free spins going.</p>
+        <button id="bonus-start" class="reset" type="button"><span>Start</span></button>
+      </div>
+    </section></div>
+  </div>
+    <p id="status" class="status-sr" role="status">장면을 불러오는 중입니다.</p>
+  <div class="play-controls">
+      <button id="spin" class="reset" type="button" disabled>스핀</button>
+  </div>
+  <div class="test-tools">
+    <button id="test-toggle" class="reset" type="button" aria-label="테스트 메뉴" aria-expanded="false" aria-controls="test-panel">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <div id="test-panel" hidden>
+    <div class="buttons">
+      <button id="rulebook-open" class="reset" type="button" disabled>룰북</button>
+      <button id="sample" class="reset" type="button" disabled>붉은 수호자 당첨 테스트</button>
+      <button id="blue-guardian-test" class="reset" type="button" disabled>푸른 수호자 당첨 테스트</button>
+      <button id="green-guardian-test" class="reset" type="button" disabled>초록 수호자 당첨 테스트</button>
+      <button id="rank-win-test" class="reset" type="button" disabled>저배당 당첨 테스트</button>
+      <button id="bonus-test" class="reset" type="button" disabled>보너스 착지 테스트</button>
+      <button id="free-spin-test" class="reset" type="button" disabled>프리스핀 전환 테스트</button>
+      <button id="multiplier-test" class="reset" type="button" disabled>배수 곱셈 테스트 ×4 ×5</button>
+      <button id="wild-test" class="reset" type="button" disabled>와일드 착지 테스트</button>
+      <button id="walking-wild-test" class="reset" type="button" disabled>워킹 와일드 테스트</button>
+      <button id="mystery-test" class="reset" type="button" disabled>미스터리 테스트</button>
+      <button id="reset" class="reset" type="button" disabled>초기화</button>
+    </div>
+  <div class="audio-controls" aria-label="볼륨 조절">
+    <label>배경음 <input id="music-volume" type="range" min="0" max="100" value="100"><output id="music-volume-value" for="music-volume">100%</output></label>
+    <label>효과음 <input id="effects-volume" type="range" min="0" max="100" value="100"><output id="effects-volume-value" for="effects-volume">100%</output></label>
+  </div>
+    <small>음악 © Kevin MacLeod ·
+      <a style="color:inherit" href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100691">Ripples</a> ·
+      <a style="color:inherit" href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100682">Eastern Thought</a> ·
+      <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+    </small>
+    </div>
+  </div>
+</main>
+<dialog id="rulebook" aria-labelledby="rulebook-title">
+  <header class="rulebook-header">
+    <div><h1 id="rulebook-title">Moon Butterfly 룰북</h1><p>현재 공유용 데모 규칙 · 배당 단위 pts</p></div>
+    <form method="dialog"><button class="reset" type="submit">닫기</button></form>
+  </header>
+  <div class="rulebook-grid">
+    <section class="rulebook-card">
+      <h2>페이라인 5개</h2>
+      <div class="rulebook-lines"></div>
+      <p>각 라인은 왼쪽 또는 오른쪽 끝에서 시작해 같은 배당 심볼이 3개 이상 연속으로 연결되면 당첨됩니다. 라인마다 가장 높은 결과 하나를 합산합니다.</p>
+    </section>
+    <section class="rulebook-card">
+      <h2>심볼별 기본 배당</h2>
+      <table aria-label="심볼별 기본 배당 점수"><thead><tr><th scope="col">심볼</th><th scope="col">3개</th><th scope="col">4개</th><th scope="col">5개</th></tr></thead><tbody></tbody></table>
+    </section>
+    <section class="rulebook-card">
+      <h2>와일드 발동과 이동</h2>
+      <p>와일드 3종은 배당 심볼을 대신합니다. 달 보너스는 대신하지 않습니다.</p>
+      <dl>
+        <dt data-rule-symbol="와일드">일반 와일드</dt><dd>스핀에서 착지한 칸에 머무릅니다. 착지하면 양쪽 태슬이 흔들립니다.</dd>
+        <dt data-rule-symbol="워킹 와일드">워킹 와일드 · 테스트 전용</dt><dd>가운데 3릴에서 둘로 갈라져 2·4릴 → 1·5릴 → 소멸 순으로 이동합니다. 각 단계 뒤에 한 번씩 스핀합니다.</dd>
+        <dt data-rule-symbol="고정 와일드">고정 와일드</dt><dd>프리스핀 3회차 이후, 2릴과 4릴에 미스터리 석판이 모두 남아 있으면 중앙 3릴에 고정됩니다. 해당 보너스가 끝날 때까지 유지됩니다.</dd>
+      </dl>
+    </section>
+    <section class="rulebook-card">
+      <h2>넛지 프리스핀과 배수</h2>
+      <div class="rulebook-special-icons"><span data-rule-symbol="보너스 가면" title="달 보너스"></span><span data-rule-symbol="미스터리 석판" title="미스터리 석판"></span></div>
+      <p>일반 스핀에서 달 보너스가 3개 이상 나오면 시작합니다. 미스터리 석판은 매 스핀 후 한 칸씩 내려가며, 석판이 남아 있는 동안 프리스핀이 이어집니다.</p>
+      <p>스핀 배수는 ×1부터 매회 1씩 올라갑니다. 달 배수는 별도로 ×2·×3·×5 중 하나가 발동할 수 있습니다. 현재 데모의 발동률은 스핀당 18%입니다.</p>
+      <p>기본 당첨 점수 × 스핀 배수 × 달 배수. 예를 들어 3 × 4 × 5 = 60 pts입니다.</p>
+    </section>
+  </div>
+</dialog>
+<script>
+const embeddedImages = {"frame-eave-upturned.png": "./assets/a893c8f90cbae026fd255a5e.png", "scene-temple-lake-clear-moon.png": "./assets/0b8a611e81ef4bb1cffd89ac.png", "scene-temple-lake-day.png": "./assets/e9d21c5e15d6029e016fc6c6.png", "symbols/bonus-backdrop.png": "./assets/f36d1bf4ef907fbcfb6857a7.png", "symbols/bonus-full-moon.png": "./assets/72b32e143b9e2bcfac70b655.png", "symbols/bonus-wordmark.png": "./assets/28f333a40428df4b0e902ba1.png", "symbols/guardian-blue-video-atlas.png": "./assets/090eecc36ec4424eca951be3.png", "symbols/guardian-blue-video-still.png": "./assets/e13d9e708ab8528a9c428a00.png", "symbols/guardian-crest-frame.png": "./assets/e618daf2e1331e66974cba73.png", "symbols/guardian-green-video-atlas.png": "./assets/2a18c450dd7891b2b9ddc83a.png", "symbols/guardian-green-video-still.png": "./assets/a1a1e6dfa7eed338652d78f1.png", "symbols/guardian-red-video-atlas.png": "./assets/4c5f79c0fe00cee11b5383cb.png", "symbols/guardian-red-video-still.png": "./assets/d85eef3df95f17c450d51124.png", "symbols/mystery-moon-mirror.png": "./assets/0fffccb951a10a6de4bca686.png", "symbols/mystery-square-backplate.png": "./assets/53513ad3d3a407b041392abf.png", "symbols/rank-a.png": "./assets/a4806e423a09737f7f324528.png", "symbols/rank-j.png": "./assets/870464f51a5ba2f98a8386db.png", "symbols/rank-k.png": "./assets/2a87c3f13bba311189b2b3ae.png", "symbols/rank-q.png": "./assets/9649d88667cf2d929f05b446.png", "symbols/wild-locked-crest.png": "./assets/b74d8da452c02a4c6099e5e3.png", "symbols/wild-ruby-raised-clouds.png": "./assets/bcd4ddde53282f0d6505426e.png", "symbols/wild-tassel.png": "./assets/91250cba79ce5936e634ecde.png", "symbols/wild-walking.png": "./assets/58bb5e95f35204cfc03d399e.png"};
+const canvas = document.querySelector('canvas');
+const ctx = canvas.getContext('2d');
+const bonusParticles = document.querySelector('#bonus-particles');
+const bonusPainter = bonusParticles.getContext('2d');
+const stage = document.querySelector('.scene');
+const lanterns = [...stage.querySelectorAll('.reel-bell')].map(bell =>
+  [...bell.querySelectorAll('.lantern-joint')].map(element => ({ element, angle: 0, velocity: 0 })));
+function animateLanterns(previousTime) {
+  requestAnimationFrame(now => {
+    const seconds = Math.min(120, Math.max(0, now - previousTime)) / 1000;
+    const steps = Math.max(1, Math.ceil(seconds * 120));
+    const step = seconds / steps;
+    const spinning = stage.classList.contains('is-spinning');
+    lanterns.forEach((joints, side) => {
+      for (let tick = 0; tick < steps; tick++) {
+        const time = now / 1000 - (steps - 1 - tick) * step;
+        const breeze = 30 * Math.sin(time * 2.1 + side * 0.9);
+        const reelDrive = spinning ? 142 * Math.sin(time * 5.1 + side * 1.2) : 0;
+        let parentAngle = 0;
+        joints.forEach((joint, index) => {
+          const stiffness = 35 + index * 24;
+          const damping = 3.6 + index * 1.9;
+          const torque = index === 0 ? breeze + reelDrive : 0;
+          joint.velocity += (torque - stiffness * (joint.angle + parentAngle * 0.66) - damping * joint.velocity) * step;
+          joint.angle += joint.velocity * step;
+          parentAngle += joint.angle;
+        });
+      }
+      for (const joint of joints) {
+        joint.element.style.transform = `rotate(${joint.angle}deg)`;
+      }
+    });
+    animateLanterns(now);
+  });
+}
+const spin = document.querySelector('#spin');
+let stopReels = null;
+const sample = document.querySelector('#sample');
+const blueGuardianTest = document.querySelector('#blue-guardian-test');
+const greenGuardianTest = document.querySelector('#green-guardian-test');
+const rankWinTest = document.querySelector('#rank-win-test');
+const bonusTest = document.querySelector('#bonus-test');
+const freeSpinTest = document.querySelector('#free-spin-test');
+const multiplierTest = document.querySelector('#multiplier-test');
+const freeSpinLabel = document.querySelector('#free-spin-label');
+const freeSpinsLeft = document.querySelector('#free-spins-left');
+const freeSpinsCount = freeSpinsLeft.querySelector('strong');
+const bonusIntro = document.querySelector('#bonus-intro');
+const bonusStart = document.querySelector('#bonus-start');
+const bonusScore = document.querySelector('#bonus-score');
+const progressiveBadge = document.querySelector('#progressive-multiplier');
+const progressiveValue = progressiveBadge.querySelector('strong');
+const bonusScoreBeam = document.querySelector('#bonus-score-beam');
+const bonusImpactRing = document.querySelector('#bonus-impact-ring');
+const bonusScoreTransfer = document.querySelector('#bonus-score-transfer');
+const moonMultiplier = document.querySelector('#moon-multiplier');
+const moonAmbient = document.querySelector('#moon-ambient');
+const moonEnergy = document.querySelector('#moon-energy');
+const moonGlass = document.querySelector('#moon-glass');
+const moonImpact = document.querySelector('#moon-impact');
+const moonImpactSparks = Array.from({ length: 44 }, () => {
+  const spark = document.createElement('span');
+  spark.className = 'moon-impact-spark';
+  moonImpact.append(spark);
+  return spark;
+});
+const moonEnergyCore = moonEnergy.firstElementChild;
+let freeSpinBonus = null;
+let freeSpinScene = false;
+
+const wildTest = document.querySelector('#wild-test');
+const walkingWildTest = document.querySelector('#walking-wild-test');
+const lockedWildArt = new Image();
+const walkingWildArt = new Image();
+const mysteryTest = document.querySelector('#mystery-test');
+const reset = document.querySelector('#reset');
+const status = document.querySelector('#status');
+const scene = new Image();
+const freeSpinBackground = new Image();
+const frameEave = new Image();
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+function animateDayLake() {
+  const lake = document.querySelector('#day-lake');
+  const paint = lake.getContext('2d');
+  const water = new Path2D('M170 694 L302 691 480 685 685 680 940 680 1040 697 1125 726 1330 752 1585 772 Q1400 809 1305 882 L1139 942 H467 Q368 876 235 842 L95 825 Q105 785 316 754 Z');
+  const fade = paint.createLinearGradient(0, 680, 0, 942);
+  fade.addColorStop(0, 'transparent');
+  fade.addColorStop(.23, 'rgba(0,0,0,.50)');
+  fade.addColorStop(1, 'rgba(0,0,0,.77)');
+  const scaleY = scene.naturalHeight / lake.height;
+  let lastFrame = -Infinity;
+
+  function render(now) {
+    if (!freeSpinScene && now - lastFrame >= 33) {
+      lastFrame = now;
+      const time = now / 1000;
+      paint.clearRect(0, 0, lake.width, lake.height);
+      paint.save();
+      paint.clip(water);
+      for (let y = 678; y < lake.height; y += 2) {
+        const depth = (y - 678) / 264;
+        const drift = (Math.sin(y * .082 - time * 1.15) + .53 * Math.sin(y * .039 + time * .72)) * (1 + 4 * depth);
+        paint.drawImage(scene, 0, y * scaleY, scene.naturalWidth, 2 * scaleY, drift, y, lake.width, 2);
+      }
+      paint.globalCompositeOperation = 'destination-in';
+      paint.fillStyle = fade;
+      paint.fillRect(0, 0, lake.width, lake.height);
+      paint.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 75; i++) {
+        const depth = grain(i, 167);
+        const broad = i >= 51;
+        const y = 702 + depth ** 1.35 * 225;
+        const phase = time * (.57 + grain(i, 177) * 1.39) + i * 2.399;
+        const x = (broad ? 849 : 543) + (grain(i, 169) - .5) * (broad ? 1060 : 360 + 300 * depth)
+          + Math.sin(phase * .71) * (2 + depth * 4);
+        const width = (4 + depth * 26) * (.35 + grain(i, 173) ** 2 * 1.7);
+        const light = paint.createLinearGradient(x - width / 2, y, x + width / 2, y);
+        light.addColorStop(0, 'transparent');
+        light.addColorStop(.46, broad ? '#b5e6ed' : '#ffe4ad');
+        light.addColorStop(1, 'transparent');
+        paint.globalAlpha = (.04 + .39 * Math.max(0, Math.sin(phase)) ** 3) * (broad ? .6 : 1);
+        paint.fillStyle = light;
+        paint.fillRect(x - width / 2, y, width, .7 + depth * 1.55);
+      }
+      paint.restore();
+      paint.save();
+      paint.globalCompositeOperation = 'destination-out';
+      paint.fill(rim);
+      paint.lineWidth = 10;
+      paint.stroke(rim);
+      // The decorative side posts and feet extend past the reel opening.
+      for (const [edge, direction] of [[boardLeft, -1], [boardLeft + 5 * tileSize, 1]]) {
+        paint.fillRect(edge + (direction < 0 ? -20 : 0), boardTop, 20, 5 * tileSize);
+        paint.fillRect(edge + (direction < 0 ? -31 : 0), boardTop + 5 * tileSize - 35, 31, 37);
+      }
+      paint.restore();
+    }
+    if (!reducedMotion.matches) requestAnimationFrame(render);
+  }
+  render(0);
+}
+
+function animateWaterReflection() {
+  const reflection = document.querySelector('#water-reflection');
+  const painter = reflection.getContext('2d');
+  const rippleOffsets = [0.02, 0.08, 0.23, 0.38, 0.43, 0.63, 0.81, 0.89];
+  function render(now) {
+    const time = now / 1000;
+    painter.clearRect(0, 0, reflection.width, reflection.height);
+    const center = reflection.width / 2;
+    for (const [i, offset] of rippleOffsets.entries()) {
+      const depth = (time * 0.0365 * (0.85 + 0.3 * grain(i, 70)) + offset) % 1;
+      const shape = grain(i, 72);
+      const y = 12 + depth ** 1.55 * 153;
+      const x = center + (grain(i, 71) - 0.5) * 106 + 11 * depth;
+      const span = (20 + 65 * depth) * (0.63 + shape * 1.33);
+      const taper = painter.createLinearGradient(x - span / 2, y, x + span / 2, y);
+      taper.addColorStop(0, 'transparent');
+      taper.addColorStop(0.38, '#8cc8f7');
+      taper.addColorStop(0.68, '#b9d9ff');
+      taper.addColorStop(1, 'transparent');
+      painter.globalAlpha = (0.1 + 0.11 * grain(i, 73)) * Math.sin(Math.PI * depth) ** 1.5;
+      painter.strokeStyle = taper;
+      painter.lineWidth = (1.15 + 1.25 * depth) * (0.72 + 0.62 * grain(i, 74));
+      painter.beginPath();
+      painter.moveTo(x - span / 2, y);
+      painter.bezierCurveTo(x - span * 0.28, y - 1 - 4 * depth * shape,
+        x + span * 0.12, y + (shape - 0.5) * 5, x + span / 2, y - 0.6 * shape);
+      painter.stroke();
+    }
+    for (let i = 0; i < 37; i++) {
+      const depth = grain(i, 59);
+      const phase = i * 2.399 + time * (0.95 + grain(i, 62) * 1.15);
+      const glint = Math.max(0, Math.sin(phase)) ** 2.8;
+      const y = 31 + depth * 122 + 1.3 * Math.sin(phase * 0.55);
+      const x = center + (grain(i, 60) - 0.5) * (30 + 103 * depth) + 5 * Math.sin(phase * 0.6);
+      const length = (10 + 38 * grain(i, 61)) * (0.6 + depth * 0.6);
+      const shine = painter.createLinearGradient(x - length / 2, y, x + length / 2, y);
+      shine.addColorStop(0, 'transparent');
+      shine.addColorStop(0.46, '#e5edff');
+      shine.addColorStop(1, 'transparent');
+      painter.globalAlpha = (0.09 + 0.91 * glint) * (0.21 + 0.29 * grain(i, 63)) * Math.sin(Math.PI * depth) ** 0.66;
+      painter.fillStyle = shine;
+      painter.fillRect(x - length / 2, y, length, 1.05 + 0.85 * depth);
+    }
+    if (!reducedMotion.matches) requestAnimationFrame(render);
+  }
+  render(0);
+}
+
+const guardians = ['붉은 수호자', '푸른 수호자', '초록 수호자'];
+const tileSize = 166;
+const boardLeft = (canvas.width - 5 * tileSize) / 2;
+const boardTop = 60;
+stage.style.setProperty('--board-left', `${100 * boardLeft / canvas.width}%`);
+stage.style.setProperty('--board-top', `${100 * boardTop / canvas.height}%`);
+const reels = [
+  { rows: [0, 1, 2, 3, 4], symbols: ['초록 수호자', 'A', '보너스 가면', 'J', '푸른 수호자'] },
+  { rows: [1, 2, 3], symbols: ['푸른 수호자', 'K', '붉은 수호자'] },
+  { rows: [2], symbols: ['와일드'] },
+  { rows: [1, 2, 3], symbols: ['미스터리 석판', 'Q', '푸른 수호자'] },
+  { rows: [0, 1, 2, 3, 4], symbols: ['보너스 가면', 'J', '초록 수호자', 'Q', '붉은 수호자'] },
+].map((reel, index) => ({ ...reel, left: boardLeft + index * tileSize, width: tileSize }));
+const cells = reels.map(reel => reel.rows.map(row => ({
+  bounds: [reel.left, boardTop + row * tileSize, tileSize, tileSize],
+})));
+
+const rimCorners = [
+  [0,0],[1,0],[1,1],[2,1],[2,2],[3,2],[3,1],[4,1],[4,0],[5,0],
+  [5,5],[4,5],[4,4],[3,4],[3,3],[2,3],[2,4],[1,4],[1,5],[0,5],[0,0],
+].map(([x,y]) => [boardLeft + x * tileSize, boardTop + y * tileSize]);
+const rim = new Path2D();
+rim.moveTo(...rimCorners[0]);
+for (const corner of rimCorners.slice(1)) rim.lineTo(...corner);
+rim.closePath();
+
+function drawReelFrame() {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#271622';
+  ctx.lineWidth = 9;
+  ctx.stroke(rim);
+  ctx.strokeStyle = '#9c6241';
+  ctx.lineWidth = 5;
+  ctx.stroke(rim);
+  ctx.strokeStyle = freeSpinScene ? '#ffdc98' : '#efbb79';
+  ctx.lineWidth = freeSpinScene ? 2.1 : 1.4;
+  if (freeSpinScene) {
+    ctx.shadowColor = '#ffad60';
+    ctx.shadowBlur = 10;
+  }
+  ctx.stroke(rim);
+  ctx.shadowBlur = 0;
+
+  const height = tileSize * 5;
+  for (const side of [-1, 1]) {
+    const edge = side === -1 ? boardLeft : boardLeft + 5 * tileSize;
+    ctx.save();
+    ctx.translate(edge, boardTop);
+    ctx.scale(-side, 1);
+    ctx.fillStyle = '#241825';
+    ctx.fillRect(-17, 0, 14, height);
+    ctx.fillStyle = '#542b32';
+    ctx.fillRect(-14, 0, 10, height);
+    ctx.fillStyle = '#bb8250';
+    ctx.fillRect(-15, 0, 1.6, height);
+    ctx.fillStyle = '#eac18b';
+    ctx.fillRect(-5, 0, 1.1, height);
+    // The carved capital and foot extend outward, clear of the reel opening.
+    for (const [y, direction] of [[2, 1], [height - 2, -1]]) {
+      ctx.save();
+      ctx.translate(-5, y);
+      ctx.scale(1, direction);
+      ctx.beginPath();
+      ctx.moveTo(0, -3);
+      ctx.lineTo(-23, -3);
+      ctx.quadraticCurveTo(-25, 6, -18, 13);
+      ctx.quadraticCurveTo(-12, 21, -12, 31);
+      ctx.lineTo(0, 31);
+      ctx.closePath();
+      ctx.fillStyle = '#653735';
+      ctx.fill();
+      ctx.strokeStyle = '#aa724a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-20, 3);
+      ctx.bezierCurveTo(-12, 1, -7, 10, -14, 12);
+      ctx.quadraticCurveTo(-18, 12, -15, 8);
+      ctx.strokeStyle = '#c99360';
+      ctx.stroke();
+      ctx.restore();
+    }
+    for (const y of [42, 0.63 * height, height - 49]) {
+      ctx.fillStyle = '#351f28';
+      ctx.fillRect(-19, y - 2, 15, 11);
+      ctx.fillStyle = '#87573e';
+      ctx.fillRect(-18, y, 13, 7);
+      ctx.fillStyle = '#d5a471';
+      ctx.fillRect(-18, y, 13, 1);
+      ctx.fillRect(-18, y + 6, 13, 1);
+    }
+    for (const y of [14, height - 14]) {
+      ctx.translate(-10, y);
+      for (let petal = 0; petal < 6; petal++) {
+        ctx.rotate(Math.PI / 3);
+        ctx.beginPath();
+        ctx.ellipse(0, -5, 2.8, 4.7, 0, 0, Math.PI * 2);
+        ctx.fillStyle = petal < 3 ? '#bd8451' : '#e0af70';
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffe0a8';
+      ctx.fill();
+      ctx.translate(10, -y);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+const spriteFiles = {
+  '미스터리 석판': 'mystery-moon-mirror', '와일드': 'wild-ruby-raised-clouds',
+  A: 'rank-a', K: 'rank-k', Q: 'rank-q', J: 'rank-j',
+};
+const sprites = new Map();
+let bonusWordmark;
+const bonusBase = new Image();
+const bonusMoon = new Image();
+
+const redGuardianStill = new Image();
+const redGuardianAtlas = new Image();
+const guardianFrameArt = new Image();
+const redGuardianSheen = document.createElement('canvas');
+redGuardianSheen.width = redGuardianSheen.height = 512;
+const redGuardianSheenPainter = redGuardianSheen.getContext('2d');
+const redGuardianFrameSize = 176;
+const blueGuardianStill = new Image();
+const blueGuardianAtlas = new Image();
+const greenGuardianStill = new Image();
+const greenGuardianAtlas = new Image();
+const guardianVideos = new Map([
+  [guardians[0], { still: redGuardianStill, atlas: redGuardianAtlas, frames: 61 }],
+  [guardians[1], { still: blueGuardianStill, atlas: blueGuardianAtlas, frames: 22 }],
+  [guardians[2], { still: greenGuardianStill, atlas: greenGuardianAtlas, frames: 46 }],
+]);
+const initial = reels.map(reel => reel.symbols);
+const rankSymbols = new Set(['A', 'K', 'Q', 'J']);
+const regular = [...guardians, 'A', 'K', 'Q', 'J'];
+const pool = [...regular, ...regular, ...regular, '보너스 가면', '미스터리 석판', '와일드'];
+const payouts = {
+  '붉은 수호자': [8, 15, 25], '푸른 수호자': [6, 12, 20], '초록 수호자': [5, 10, 16],
+  A: [2, 4, 7], K: [2, 3, 6], Q: [1, 3, 5], J: [1, 2, 4],
+};
+const lines = [
+  [2, 2, 2, 2, 2],
+  [0, 1, 2, 1, 0],
+  [4, 3, 2, 3, 4],
+  [0, 1, 2, 3, 4],
+  [4, 3, 2, 1, 0],
+].map(rows => rows.map((row, reel) => reels[reel].rows.indexOf(row)));
+
+function prepareRulebook() {
+  const dialog = document.querySelector('#rulebook');
+  const button = document.querySelector('#rulebook-open');
+  button.disabled = false;
+  button.addEventListener('click', () => dialog.showModal());
+  function icon(symbol) {
+    const thumbnail = document.createElement('canvas');
+    thumbnail.className = 'rulebook-symbol';
+    thumbnail.width = thumbnail.height = 60;
+    thumbnail.setAttribute('aria-hidden', 'true');
+    const paint = thumbnail.getContext('2d');
+    if (symbol === '워킹 와일드') paint.drawImage(walkingWildArt, 0, 0, 60, 60);
+    else if (symbol === '고정 와일드') drawSymbol(symbol, 11, 11, 38, 38, -1, paint);
+    else drawSymbol(symbol, 1, 1, 58, 58, -1, paint);
+    return thumbnail;
+  }
+  const table = dialog.querySelector('tbody');
+  for (const [symbol, amounts] of Object.entries(payouts)) {
+    const row = table.insertRow();
+    row.insertCell().append(icon(symbol), symbol);
+    for (const value of amounts) row.insertCell().textContent = value;
+  }
+  for (const label of dialog.querySelectorAll('[data-rule-symbol]')) {
+    label.prepend(icon(label.dataset.ruleSymbol));
+  }
+  const charts = dialog.querySelector('.rulebook-lines');
+  lines.forEach((line, index) => {
+    const chart = document.createElement('figure');
+    const diagram = document.createElement('canvas');
+    diagram.width = 150;
+    diagram.height = 115;
+    diagram.setAttribute('role', 'img');
+    const rows = line.map((cell, reel) => reels[reel].rows[cell]);
+    diagram.setAttribute('aria-label', `릴 1–5의 행 ${rows.map(row => row + 1).join(', ')}`);
+    const paint = diagram.getContext('2d');
+    reels.forEach(({ rows: available }, reel) => available.forEach(row => {
+      paint.fillStyle = row === rows[reel] ? '#6b4751' : '#202c49';
+      paint.fillRect(11 + reel * 26, 4 + row * 22, 24, 20);
+    }));
+    paint.beginPath();
+    rows.forEach((row, reel) => {
+      const x = 23 + reel * 26, y = 14 + row * 22;
+      if (reel) paint.lineTo(x, y);
+      else paint.moveTo(x, y);
+    });
+    paint.strokeStyle = '#ffd98a';
+    paint.lineWidth = 3;
+    paint.lineJoin = 'round';
+    paint.stroke();
+    rows.forEach((row, reel) => {
+      paint.beginPath();
+      paint.arc(23 + reel * 26, 14 + row * 22, 3.75, 0, Math.PI * 2);
+      paint.fillStyle = '#ffe7b0';
+      paint.fill();
+    });
+    const label = document.createElement('figcaption');
+    label.textContent = `라인 ${index + 1}`;
+    chart.append(diagram, label);
+    charts.append(chart);
+  });
+}
+
+
+let board = initial;
+let busy = false;
+let winAnimationFrame = null;
+const winCanvas = document.createElement('canvas');
+winCanvas.width = winCanvas.height = 208;
+const winContext = winCanvas.getContext('2d');
+const rankLightCanvas = document.createElement('canvas');
+rankLightCanvas.width = winCanvas.width;
+rankLightCanvas.height = winCanvas.height;
+const rankLightContext = rankLightCanvas.getContext('2d');
+const rankLightColors = {
+  A: '255, 75, 91',
+  K: '72, 160, 255',
+  Q: '84, 240, 149',
+  J: '189, 106, 255',
+};
+const rankSweepDuration = 540;
+const rankSweepEnd = rankSweepDuration * 2;
+function pick(values) {
+  return values[Math.floor(Math.random() * values.length)];
+}
+
+function evaluate(currentBoard) {
+  return lines.flatMap(line => {
+    const coordinates = line.map((cell, reel) => ({ cell, reel }));
+    let best = null;
+    for (const path of [coordinates, [...coordinates].reverse()]) {
+      for (const symbol of regular) {
+        const stop = path.findIndex(({ reel, cell }) => {
+          const visible = currentBoard[reel][cell];
+          return visible !== symbol && visible !== '와일드' && visible !== '고정 와일드' && visible !== '워킹 와일드';
+        });
+        const length = stop === -1 ? path.length : stop;
+        const amount = length >= 3 ? payouts[symbol][length - 3] : 0;
+        if (amount > (best?.amount ?? 0)) best = { amount, path: path.slice(0, length) };
+      }
+    }
+    return best ? [best] : [];
+  });
+}
+
+function landingScale(elapsed, delay, strength) {
+  const t = (elapsed - delay) / 290;
+  if (!(t > 0 && t < 1)) return 1;
+  return 1 + strength * Math.sin(t * Math.PI * 2) * (1 - t);
+}
+
+function drawBonusSymbol(x, y, width, height, landingMs, painter = ctx) {
+  const tile = Math.min(width, height);
+  const moonSize = tile * 0.84 * landingScale(landingMs, 0, 0.23);
+  const wordSize = tile * 1.03 * landingScale(landingMs, 90, 0.12);
+  const center = x + width / 2;
+  const backdropSize = tile * 1.07;
+  painter.drawImage(bonusBase, center - backdropSize / 2, y + (height - backdropSize) / 2,
+    backdropSize, backdropSize);
+  if (landingMs > 0 && landingMs < 315) {
+    drawBonusLandingLight(center, y + height / 2, tile, landingMs / 315);
+  }
+  painter.drawImage(bonusMoon, center - moonSize / 2, y + tile * 0.415 - moonSize / 2, moonSize, moonSize);
+  painter.drawImage(bonusWordmark, center - wordSize / 2, y + height * 0.78 - wordSize / 2, wordSize, wordSize);
+}
+
+function drawBonusLandingLight(centerX, centerY, tile, progress) {
+  const fade = Math.sin(Math.PI * progress) * (1 - progress);
+  const reach = tile * (0.33 + progress * 0.13);
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.shadowBlur = 12;
+  ctx.shadowColor = '#edb856';
+  ctx.strokeStyle = `rgba(255, 211, 115, ${fade * 0.9})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(centerX - reach, centerY - reach, reach * 2, reach * 2, tile * 0.13);
+  ctx.stroke();
+  ctx.fillStyle = `rgba(255, 229, 167, ${fade})`;
+  for (let index = 0; index < 6; index++) {
+    const side = index % 2 === 0 ? -1 : 1;
+    const y = centerY + (Math.floor(index / 2) - 1) * tile * 0.27 - progress * tile * 0.07;
+    const x = centerX + side * (reach - 3);
+    const size = 1.4 + fade * 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y - size * 2);
+    ctx.lineTo(x + size, y);
+    ctx.lineTo(x, y + size * 2);
+    ctx.lineTo(x - size, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+const wildGoldSweepMs = 390;
+const wildRubyStartMs = 450;
+const wildSweepMs = 1030;
+const wildSweepSize = 384;
+const wildSweepLayer = document.createElement('canvas');
+wildSweepLayer.width = wildSweepLayer.height = wildSweepSize;
+const wildSweepPainter = wildSweepLayer.getContext('2d');
+let wildSweepMasks;
+
+// The straight ruby letter sits apart from the crest and its hanging hooks.
+const wildLetterOutline = new Path2D(
+  'M75 355 Q110 275 158 274 L492 280 Q506 309 480 340 L417 400 Q410 410 416 433 ' +
+  'L478 581 Q535 470 548 423 Q559 378 549 341 L702 340 Q696 384 709 420 ' +
+  'L781 576 L839 429 Q851 400 825 374 L764 332 Q750 312 758 279 L1087 274 ' +
+  'Q1131 273 1175 351 Q1114 370 1083 409 Q1035 476 974 625 L912 822 ' +
+  'Q891 899 945 968 Q890 981 831 972 Q764 956 705 973 Q707 904 644 717 ' +
+  'L634 668 Q539 887 541 970 Q470 955 406 973 Q358 980 305 969 Q365 900 344 824 ' +
+  'Q292 640 223 494 Q176 383 75 355 Z');
+const wildTasselArt = new Image();
+const wildTasselSettle = 1050;
+
+const wildPendantOutline = new Path2D(
+  'M510 76 C602 76 610 190 539 212 Q567 231 549 272 L635 364 Q643 371 636 379 ' +
+  'L540 478 Q564 506 545 545 L607 618 Q613 628 605 637 L542 711 Q561 737 543 772 ' +
+  'Q603 790 591 844 L593 879 Q594 890 581 894 Q632 1168 712 1380 ' +
+  'Q656 1477 520 1480 Q384 1483 311 1382 Q386 1190 443 895 Q427 891 430 870 ' +
+  'L430 843 Q416 790 482 773 Q457 737 480 710 L415 635 Q409 627 416 618 ' +
+  'L478 545 Q457 516 481 480 L387 381 Q379 375 385 365 L476 271 Q461 240 486 213 ' +
+  'C415 191 424 76 510 76 Z M509 106 C463 106 459 167 492 184 Q512 140 531 183 ' +
+  'C563 164 556 107 509 106 Z');
+const wildPendant = document.createElement('canvas');
+wildPendant.width = 410;
+wildPendant.height = 1410;
+
+function prepareWildPendant() {
+  const paint = wildPendant.getContext('2d');
+  paint.translate(-307, -74);
+  paint.clip(wildPendantOutline, 'evenodd');
+  paint.drawImage(wildTasselArt, 0, 0, 1024, 1536);
+}
+
+function drawWildTassels(painter, left, top, size, elapsed, winning = false) {
+  for (const side of [-1, 1]) {
+    const phase = elapsed / 1000;
+    const swing = winning ? side * .115 * Math.sin(phase * 10)
+      : elapsed > 0 && elapsed < wildTasselSettle
+      ? side * .34 * Math.sin(phase * 19) * Math.exp(-phase * 4.5) : 0;
+    painter.save();
+    painter.translate(left + size * (side < 0 ? .106 : .893), top + size * .532);
+    painter.rotate(swing);
+    const pendantHeight = size * .43;
+    const pendantWidth = pendantHeight * wildPendant.width / wildPendant.height * 1.28;
+    const chainFraction = .50;
+    const chainHeight = pendantHeight * chainFraction;
+    const chainPixels = Math.round(wildPendant.height * chainFraction);
+    painter.drawImage(wildPendant, 0, 0, wildPendant.width, chainPixels,
+      -pendantWidth / 2, -size * .01, pendantWidth, chainHeight);
+    painter.translate(0, chainHeight - size * .01);
+    const clothSwing = winning ? side * .105 * Math.sin(phase * 10 - .6) * Math.min(1, phase * 9)
+      : elapsed > 0 && elapsed < wildTasselSettle
+      ? side * .16 * Math.sin(phase * 19 - .52) * Math.sin(Math.min(1, phase * 15) * Math.PI / 2) * Math.exp(-phase * 4)
+      : 0;
+    painter.rotate(clothSwing);
+    painter.drawImage(wildPendant, 0, chainPixels, wildPendant.width, wildPendant.height - chainPixels,
+      -pendantWidth / 2, 0, pendantWidth, pendantHeight - chainHeight);
+    painter.restore();
+  }
+}
+
+function buildWildSweepMasks(art) {
+  return [false, true].map(ruby => {
+    const mask = document.createElement('canvas');
+    mask.width = mask.height = wildSweepSize;
+    const paint = mask.getContext('2d');
+    paint.save();
+    paint.scale(wildSweepSize / 1254, wildSweepSize / 1254);
+    paint.clip(wildLetterOutline);
+    paint.drawImage(art, 0, 0, 1254, 1254);
+    paint.restore();
+    const pixels = paint.getImageData(0, 0, wildSweepSize, wildSweepSize);
+    for (let y = 0; y < wildSweepSize; y++) {
+      for (let x = 0; x < wildSweepSize; x++) {
+        const i = (y * wildSweepSize + x) * 4;
+        const red = pixels.data[i], green = pixels.data[i + 1], blue = pixels.data[i + 2];
+        const saturation = ruby ? Math.min(red - green - 24, 32 - green + blue)
+          : Math.min(red - blue - 30, green - blue - 23);
+        pixels.data[i + 3] *= Math.max(0, Math.min(1, saturation / 32));
+      }
+    }
+    paint.putImageData(pixels, 0, 0);
+    return mask;
+  });
+}
+
+function drawWildSweep(left, top, size, elapsed) {
+  if (elapsed < 0 || elapsed >= wildSweepMs || (elapsed >= wildGoldSweepMs && elapsed < wildRubyStartMs)) return;
+  const ruby = elapsed >= wildRubyStartMs;
+  const progress = ruby ? (elapsed - wildRubyStartMs) / (wildSweepMs - wildRubyStartMs) : elapsed / wildGoldSweepMs;
+  const head = (ruby ? 1 - progress : progress) * (wildSweepSize + 170) - 85;
+  const width = ruby ? 80 : 54;
+  const paint = wildSweepPainter;
+  const light = paint.createLinearGradient(head - width, 0, head + width, 100);
+  light.addColorStop(0, 'transparent');
+  light.addColorStop(.46, ruby ? '#ee245180' : '#ffdb7ea5');
+  light.addColorStop(.53, ruby ? '#ff9aacd4' : '#fff9deed');
+  light.addColorStop(1, 'transparent');
+  paint.clearRect(0, 0, wildSweepSize, wildSweepSize);
+  paint.globalCompositeOperation = 'source-over';
+  paint.fillStyle = light;
+  paint.fillRect(0, 0, wildSweepSize, wildSweepSize);
+  paint.globalCompositeOperation = 'destination-in';
+  paint.drawImage(wildSweepMasks[Number(ruby)], 0, 0);
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.drawImage(wildSweepLayer, left, top, size, size);
+  ctx.restore();
+}
+
+function drawSymbol(symbol, x, y, width, height, landingMs = -1, painter = ctx, winMs = null) {
+  if (guardianVideos.has(symbol)) {
+    drawGuardianVideo(guardianVideos.get(symbol), [x, y, width, height], painter);
+    return;
+  }
+  if (symbol === '워킹 와일드') {
+    drawWalkingWild([x, y, width, height], 1, 0, 0);
+    return;
+  }
+  if (symbol === '고정 와일드') {
+    const sourceLeft = Math.round(lockedWildArt.naturalWidth * 0.025);
+    const sourceWidth = lockedWildArt.naturalWidth - 2 * sourceLeft;
+    const sourceTop = Math.round(lockedWildArt.naturalHeight * 0.023);
+    const sourceHeight = Math.round(lockedWildArt.naturalHeight * 0.965) - sourceTop;
+    const displayWidth = width * 1.143;
+    const displayHeight = displayWidth * sourceHeight / sourceWidth;
+    painter.drawImage(lockedWildArt, sourceLeft, sourceTop, sourceWidth, sourceHeight,
+      x + (width - displayWidth) / 2, y + (height - displayHeight) / 2, displayWidth, displayHeight);
+    return;
+  }
+  const art = sprites.get(symbol);
+  if (symbol === '보너스 가면') {
+    drawBonusSymbol(x, y, width, height, landingMs, painter);
+    return;
+  }
+  if (symbol === '미스터리 석판') {
+    painter.save();
+    painter.fillStyle = '#123841';
+    painter.fillRect(x, y, width, height);
+    // Use the frame's visible crop so the square covers the entire moving cell.
+    painter.drawImage(mysteryBackplate, 99, 101, 1056, 1054, x, y, width, height);
+    const size = Math.min(width, height) * mysteryMedallionScale;
+    painter.drawImage(art, x + (width - size) / 2, y + (height - size) / 2, size, size);
+    painter.restore();
+    return;
+  }
+  const scale = symbol === '와일드' ? 1 : 0.95;
+  const size = Math.min(width, height) * scale;
+  const left = x + (width - size) / 2;
+  const top = y + (height - size) / 2;
+  painter.drawImage(art, left, top, size, size);
+  if (symbol === '와일드') {
+    drawWildTassels(painter, left, top, size, winMs ?? landingMs, winMs !== null);
+    drawWildSweep(left, top, size, landingMs);
+  }
+}
+
+function drawWinningWild([x, y, width, height], elapsed) {
+  const impact = Math.sin(Math.PI * Math.min(1, elapsed / 460)) * .085;
+  const pulse = .045 * Math.sin(elapsed * Math.PI / 1080) ** 2;
+  const scale = 1 + Math.max(impact, pulse);
+  const left = x - width * (scale - 1) / 2;
+  const top = y - height * (scale - 1) / 2;
+  const size = Math.min(width, height) * scale;
+  drawSymbol('와일드', left, top, width * scale, height * scale, -1, ctx, elapsed);
+  const shine = Math.max(0, elapsed - 150) % 1640;
+  if (shine < wildSweepMs - wildRubyStartMs) {
+    drawWildSweep(left, top, size, wildRubyStartMs + shine);
+  }
+}
+
+function drawWinningSymbol(symbol, [x, y, width, height], elapsed) {
+  const scaleProgress = (Math.max(0, elapsed - rankSweepDuration) % 1100) / 1100;
+  const scale = 1 + Math.sin(Math.PI * scaleProgress) ** 1.6 * 0.028;
+  const expandedWidth = width * scale;
+  const expandedHeight = height * scale;
+  if (elapsed >= rankSweepEnd) {
+    drawSymbol(symbol, x + (width - expandedWidth) / 2, y + (height - expandedHeight) / 2,
+      expandedWidth, expandedHeight);
+    return;
+  }
+
+  const progress = (elapsed % rankSweepDuration) / rankSweepDuration;
+  const sampleSize = tileSize;
+  const padding = (winCanvas.width - sampleSize) / 2;
+  winContext.clearRect(0, 0, winCanvas.width, winCanvas.height);
+  drawSymbol(symbol, padding, padding, sampleSize, sampleSize, -1, winContext);
+
+  const position = -72 + (winCanvas.width + 144) * progress;
+  rankLightContext.clearRect(0, 0, rankLightCanvas.width, rankLightCanvas.height);
+  const light = rankLightContext.createLinearGradient(position - 54, 35, position + 54, 78);
+  const color = rankLightColors[symbol];
+  light.addColorStop(0, `rgba(${color}, 0)`);
+  light.addColorStop(0.28, `rgba(${color}, .14)`);
+  light.addColorStop(0.52, `rgba(${color}, .60)`);
+  light.addColorStop(0.72, `rgba(${color}, .15)`);
+  light.addColorStop(1, `rgba(${color}, 0)`);
+  rankLightContext.fillStyle = light;
+  rankLightContext.fillRect(0, 0, rankLightCanvas.width, rankLightCanvas.height);
+  rankLightContext.save();
+  rankLightContext.globalCompositeOperation = 'destination-in';
+  rankLightContext.drawImage(winCanvas, 0, 0);
+  rankLightContext.restore();
+
+  const drawWidth = expandedWidth * winCanvas.width / sampleSize;
+  const drawHeight = expandedHeight * winCanvas.height / sampleSize;
+  const left = x + (width - drawWidth) / 2;
+  const top = y + (height - drawHeight) / 2;
+  ctx.drawImage(winCanvas, left, top, drawWidth, drawHeight);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(rankLightCanvas, left, top, drawWidth, drawHeight);
+  ctx.restore();
+}
+
+const rubyFacets = [
+  [[0, 0], [0.4, 0], [0.23, 0.31], [0, 0.45]],
+  [[0.4, 0], [0.79, 0], [0.62, 0.26], [0.23, 0.31]],
+  [[0.79, 0], [1, 0], [1, 0.38], [0.62, 0.26]],
+  [[0, 0.45], [0.23, 0.31], [0.36, 0.62], [0, 0.76]],
+  [[0.62, 0.26], [1, 0.38], [1, 0.74], [0.73, 0.59]],
+  [[0, 0.76], [0.36, 0.62], [0.24, 1], [0, 1]],
+  [[0.73, 0.59], [1, 0.74], [1, 1], [0.80, 1]],
+];
+
+// Trace the frame opening slightly under the opaque gold so footage cannot spill outside.
+const guardianWindow = new Path2D('M 173 73 H 1081 Q 1175 80 1180 184 V 994 Q 1178 1169 1070 1172 H 183 Q 76 1170 74 994 V 184 Q 77 80 173 73 Z');
+
+function buildGuardianFrame(color) {
+  const frame = document.createElement('canvas');
+  frame.width = frame.height = 512;
+  const painter = frame.getContext('2d');
+  painter.drawImage(guardianFrameArt, 0, 0, frame.width, frame.height);
+  if (!color) return frame;
+  const pixels = painter.getImageData(0, 0, 512, 512);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const [red, green, blue, alpha] = pixels.data.subarray(i, i + 4);
+    const chroma = red - blue;
+    if (!alpha || chroma < 18) continue;
+    // Red enamel and gems have little green. Retain gold and warm edge highlights.
+    const blend = Math.max(0, Math.min(1, (0.43 - (green - blue) / chroma) / 0.24));
+    if (!blend) continue;
+    pixels.data[i] += (blue + chroma * color[0] - red) * blend;
+    pixels.data[i + 1] += (blue + chroma * color[1] - green) * blend;
+    pixels.data[i + 2] += chroma * color[2] * blend;
+  }
+  painter.putImageData(pixels, 0, 0);
+  return frame;
+}
+
+function drawGuardianVideo(video, [x, y, width, height], painter, elapsed = null) {
+  const tile = Math.min(width, height);
+  const left = x + (width - tile) / 2;
+  const top = y + (height - tile) / 2;
+  const inset = tile * 0.05;
+  const visible = tile - inset * 2;
+
+  painter.save();
+  painter.translate(left, top);
+  painter.scale(tile / 1254, tile / 1254);
+  painter.clip(guardianWindow);
+  painter.scale(1254 / tile, 1254 / tile);
+  painter.translate(-left, -top);
+  if (elapsed === null) {
+    painter.drawImage(video.still, left + inset, top + inset, visible, visible);
+  } else {
+    const last = video.frames - 1;
+    const tick = Math.floor(elapsed * 12 / 1000) % (last * 2);
+    const frame = tick <= last ? tick : last * 2 - tick;
+    const step = redGuardianFrameSize;
+    painter.drawImage(video.atlas, frame % 8 * step, Math.floor(frame / 8) * step, step, step,
+      left + inset, top + inset, visible, visible);
+  }
+  painter.restore();
+  painter.drawImage(video.frame, left, top, tile, tile);
+  if (elapsed === null) return;
+  const sweep = (elapsed % 2350) / 860;
+  if (sweep >= 1) return;
+  const edge = redGuardianSheenPainter;
+  const head = -190 + sweep * 895;
+  const light = edge.createLinearGradient(head - 35, 0, head + 35, 68);
+  light.addColorStop(0, 'transparent');
+  light.addColorStop(0.48, 'rgba(255, 245, 181, .86)');
+  light.addColorStop(1, 'transparent');
+  edge.clearRect(0, 0, 512, 512);
+  edge.globalCompositeOperation = 'source-over';
+  edge.drawImage(video.frame, 0, 0);
+  edge.globalCompositeOperation = 'source-in';
+  edge.fillStyle = light;
+  edge.fillRect(0, 0, 512, 512);
+  painter.save();
+  painter.globalCompositeOperation = 'screen';
+  painter.drawImage(redGuardianSheen, left, top, tile, tile);
+  painter.restore();
+}
+
+function drawGuardianWin(symbol, bounds, elapsed) {
+  drawGuardianVideo(guardianVideos.get(symbol), bounds, ctx, elapsed);
+}
+
+function stopWinAnimation() {
+  if (winAnimationFrame === null) return;
+  cancelAnimationFrame(winAnimationFrame);
+  winAnimationFrame = null;
+}
+
+function grain(x, y) {
+  const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+const mysteryChargeDuration = 710;
+const mysteryLight = '255, 211, 89';
+const mysteryArtSize = 1254;
+const mysteryMedallionScale = 1;
+const mysteryBackplate = new Image();
+const mysteryButterflyMask = new Path2D(
+  'M602 570 C580 541 615 520 607 514 C585 408 529 365 507 380 C519 401 480 411 477 384 ' +
+  'C469 334 565 338 618 515 L635 515 C678 338 780 334 774 385 C772 412 730 403 744 379 ' +
+  'C723 367 672 403 645 519 C667 545 648 560 646 574 ' +
+  'C749 374 902 327 987 345 C1041 353 1016 416 984 467 C951 524 987 682 810 662 ' +
+  'C984 731 906 824 894 844 C863 887 905 933 893 949 C865 979 838 907 799 894 ' +
+  'C696 882 684 834 652 695 C647 762 639 807 626 807 C615 807 606 761 600 695 ' +
+  'C567 832 554 882 452 894 C410 909 382 974 357 949 C344 932 390 887 358 844 ' +
+  'C344 824 266 731 442 662 C265 682 300 524 269 467 C237 416 212 353 261 345 ' +
+  'C348 327 502 373 602 583 Z');
+let mysteryGoldenButterfly;
+
+function buildMysteryGoldenButterfly(art) {
+  const layer = document.createElement('canvas');
+  layer.width = layer.height = mysteryArtSize;
+  const paint = layer.getContext('2d');
+  paint.clip(mysteryButterflyMask);
+  paint.filter = 'sepia(1) saturate(2.5)';
+  paint.drawImage(art, 0, 0, mysteryArtSize, mysteryArtSize);
+  return layer;
+}
+
+function drawMysteryReveal(target, [x, y, width, height], elapsed) {
+  const charging = elapsed < mysteryChargeDuration;
+  drawSymbol(charging ? '미스터리 석판' : target, x, y, width, height);
+  if (charging) {
+    const charge = Math.min(1, elapsed / 480);
+    const lift = Math.max(0, (elapsed - 480) / (mysteryChargeDuration - 480));
+    const size = Math.min(width, height) * mysteryMedallionScale;
+    ctx.save();
+    ctx.translate(x + (width - size) / 2, y + (height - size) / 2);
+    ctx.scale(size / mysteryArtSize, size / mysteryArtSize);
+    if (lift > 0) {
+      ctx.save();
+      ctx.clip(mysteryButterflyMask);
+      ctx.fillStyle = `rgba(12, 52, 62, ${Math.min(1, lift * 4)})`;
+      ctx.fillRect(0, 0, mysteryArtSize, mysteryArtSize);
+      ctx.restore();
+    }
+    const expansion = 1 + lift * 0.08;
+    ctx.translate((1 - expansion) * mysteryArtSize / 2, (1 - expansion) * mysteryArtSize / 2 - 88 * lift ** 2);
+    ctx.scale(expansion, expansion);
+    ctx.globalAlpha = charge ** 2;
+    ctx.drawImage(mysteryGoldenButterfly, 0, 0);
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 0.38 * charge;
+    ctx.drawImage(mysteryGoldenButterfly, 0, 0);
+    ctx.restore();
+    return;
+  }
+
+  const flash = Math.max(0, 1 - (elapsed - mysteryChargeDuration) / 280) ** 2;
+  if (flash === 0) return;
+  const cx = x + width / 2, cy = y + height / 2;
+  const light = ctx.createRadialGradient(cx, cy, 0, cx, cy, width * 0.65);
+  light.addColorStop(0, `rgba(255, 252, 205, ${flash * 0.95})`);
+  light.addColorStop(0.44, `rgba(${mysteryLight}, ${flash * 0.63})`);
+  light.addColorStop(1, `rgba(${mysteryLight}, 0)`);
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.fillStyle = light;
+  ctx.fillRect(x, y, width, height);
+  ctx.restore();
+}
+
+const winGlowColors = {
+  ...rankLightColors,
+  '붉은 수호자': rankLightColors.A,
+  '푸른 수호자': rankLightColors.K,
+  '초록 수호자': rankLightColors.Q,
+  '고정 와일드': '98, 179, 255',
+  '워킹 와일드': '255, 215, 121',
+  '와일드': '255, 188, 68',
+};
+
+function drawWinGlow(symbol, [x, y, w, h], elapsed) {
+  const color = symbol === '와일드' ? '255, 48, 88' : winGlowColors[symbol];
+  if (!color) return;
+  const cx = x + w / 2, cy = y + h / 2;
+  const radius = Math.max(w, h) * 0.72;
+  const strength = symbol === '와일드'
+    ? .69 + .28 * Math.sin(Math.PI * (elapsed / 1080 % 1)) ** 2
+    : .74 + .19 * Math.sin(elapsed / 190);
+  const glow = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.24, cx, cy, radius);
+  glow.addColorStop(0, `rgba(${color}, ${strength})`);
+  glow.addColorStop(0.53, `rgba(${color}, ${strength * 0.40})`);
+  glow.addColorStop(1, `rgba(${color}, 0)`);
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.fillStyle = glow;
+  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  ctx.restore();
+}
+
+const winTraceDuration = 1050;
+const winBurstDuration = 880;
+const butterflyWing = new Path2D('M0 1 C3 -6 9 -8 9 -3 C9 0 5 1 3 2 C8 2 7 7 4 7 Q1 7 0 2 Z');
+
+function drawWinTracer(symbol, [x, y, width, height], elapsed) {
+  const color = winGlowColors[symbol];
+  if (!color) return;
+  const inset = 5;
+  const w = width - inset * 2, h = height - inset * 2;
+  const radius = 10;
+  const length = 2 * (w + h - 4 * radius) + 2 * Math.PI * radius;
+  const progress = elapsed / winTraceDuration;
+  const shape = new Path2D();
+  shape.roundRect(x + inset, y + inset, w, h, radius);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  ctx.shadowColor = `rgb(${color})`;
+  ctx.shadowBlur = 9;
+  for (const [trail, opacity, weight] of [[0.26, 0.18, 3.5], [0.16, 0.42, 2.75], [0.07, 0.9, 1.8]]) {
+    const segment = length * trail;
+    ctx.setLineDash([segment, length - segment]);
+    ctx.lineDashOffset = segment - length * progress;
+    ctx.lineWidth = weight;
+    ctx.strokeStyle = `rgba(${color}, ${opacity})`;
+    ctx.stroke(shape);
+  }
+  ctx.restore();
+}
+
+function drawButterflyBurst(color, [x, y, width, height], elapsed, index, count = 54) {
+  if (!color) return;
+  const progress = elapsed / winBurstDuration;
+  const travel = 1 - (1 - progress) ** 2;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = `rgb(${color})`;
+  ctx.shadowColor = ctx.fillStyle;
+  ctx.shadowBlur = 10;
+  ctx.globalAlpha = (0.67 + 0.33 * Math.min(elapsed / 24, 1)) * (1 - progress) ** 1.15;
+  const swarm = new Path2D();
+  for (let i = 0; i < count; i++) {
+    const direction = (i + index * 0.31 + 0.7 * grain(i, index + 22)) * 2 * Math.PI / count;
+    const distance = 10 + 17 * grain(i, index + 41) + travel * (42 + 47 * grain(index + 1, i));
+    const size = 0.34 + 0.94 * grain(i + 10, index) ** 1.4;
+    const flap = 0.39 + 0.61 * Math.abs(Math.cos(elapsed / 37 + i));
+    const transform = new DOMMatrix()
+      .translate(x + width / 2 + Math.cos(direction) * distance,
+        y + height / 2 + Math.sin(direction) * distance)
+      .rotate((direction + Math.PI / 2) * 180 / Math.PI)
+      .scale(size * flap, size);
+    swarm.addPath(butterflyWing, transform);
+    swarm.addPath(butterflyWing, transform.flipX());
+  }
+  ctx.fill(swarm);
+  ctx.restore();
+}
+
+const boardInteriors = new Path2D();
+for (const cell of cells.flat()) boardInteriors.rect(...cell.bounds);
+
+function drawBonusAnticipation(left, top, width, height, elapsed, opacity) {
+  const time = elapsed / 1000;
+  const pulse = .66 + .23 * Math.sin(time * 6);
+  ctx.save();
+  ctx.globalAlpha *= opacity;
+  ctx.globalCompositeOperation = 'screen';
+  const edgeLight = ctx.createLinearGradient(left, 0, left + width, 0);
+  edgeLight.addColorStop(0, `rgba(255, 192, 97, ${pulse * .52})`);
+  edgeLight.addColorStop(.14, `rgba(255, 203, 128, ${pulse * .2})`);
+  edgeLight.addColorStop(.38, 'transparent');
+  edgeLight.addColorStop(.62, 'transparent');
+  edgeLight.addColorStop(.86, `rgba(148, 249, 219, ${pulse * .18})`);
+  edgeLight.addColorStop(1, `rgba(148, 249, 219, ${pulse * .43})`);
+  ctx.fillStyle = edgeLight;
+  ctx.fillRect(left, top, width, height);
+  ctx.strokeStyle = `rgba(255, 218, 146, ${pulse})`;
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(left + 2, top + 2, width - 4, height - 4);
+  ctx.shadowColor = '#9bffe3';
+  ctx.shadowBlur = 6;
+  const swarm = new Path2D();
+  for (let i = 0; i < 12; i++) {
+    const progress = (grain(i, 302) + time * (.30 + grain(i, 303) * .23)) % 1;
+    const side = i % 2;
+    const x = left + width * (side ? .86 : .14) + 9 * Math.sin(time * 3 + i);
+    const y = top + height * (1 - progress);
+    const size = (.22 + grain(i, 304) * .28) * Math.sin(progress * Math.PI);
+    const wing = new DOMMatrix().translate(x, y).rotate(side ? -24 : 24)
+      .scale(size * (.66 + .34 * Math.sin(time * 20 + i) ** 2), size);
+    swarm.addPath(butterflyWing, wing);
+    swarm.addPath(butterflyWing, wing.flipX());
+  }
+  ctx.fillStyle = `rgba(190, 255, 231, ${pulse})`;
+  ctx.fill(swarm);
+  ctx.restore();
+}
+
+const reelSpritePadding = 43;
+const reelSpriteSize = tileSize + 2 * reelSpritePadding;
+const reelStreakLevels = [0, 2, 4, 6, 8, 10];
+const reelSprites = new Map();
+
+function prepareReelSprites() {
+  for (const symbol of new Set([...pool, '고정 와일드'])) {
+    const source = document.createElement('canvas');
+    source.width = source.height = reelSpriteSize;
+    drawSymbol(symbol, reelSpritePadding, reelSpritePadding, tileSize, tileSize, -2, source.getContext('2d'));
+    const variants = reelStreakLevels.map(level => {
+      if (!level) return source;
+      const art = document.createElement('canvas');
+      art.width = art.height = reelSpriteSize;
+      const paint = art.getContext('2d');
+      paint.filter = `url(#reel-streak-${level})`;
+      paint.drawImage(source, 0, 0);
+      return art;
+    });
+    reelSprites.set(symbol, variants);
+  }
+}
+
+function drawReelSprite(symbol, x, y, size, blur) {
+  const variants = reelSprites.get(symbol);
+  if (!variants) {
+    drawSymbol(symbol, x, y, size, size, -2);
+    return;
+  }
+  const index = Math.min(reelStreakLevels.length - 1, Math.round(blur / 2));
+  const scale = size / tileSize;
+  const inset = reelSpritePadding * scale;
+  const extent = reelSpriteSize * scale;
+  ctx.drawImage(variants[index], x - inset, y - inset, extent, extent);
+}
+
+const nonWinningDim = 0.46;
+
+function draw(currentBoard, wins = [], motion = [], pulse = 0, mystery = null, winElapsed = null, coveredCells = []) {
+  const winners = new Map();
+  for (const { path } of wins) {
+    for (const { reel, cell } of path) winners.set(cells[reel][cell], currentBoard[reel][cell]);
+  }
+  const dimUnmatched = winners.size > 0 && !motion.some(Boolean) && !mystery;
+  const revealedStones = [];
+  const animatedCells = winElapsed === null ? null : winners;
+  ctx.drawImage(freeSpinScene ? freeSpinBackground : scene, 0, 0, canvas.width, canvas.height);
+  for (const side of [-1, 1]) {
+    const edge = side === -1 ? boardLeft : boardLeft + 5 * tileSize;
+    ctx.save();
+    ctx.translate(edge, boardTop);
+    ctx.scale(-side, 1);
+    ctx.drawImage(frameEave, -123, -55, 300, 87);
+    ctx.restore();
+  }
+  ctx.fillStyle = '#161c22';
+  ctx.fill(boardInteriors);
+  ctx.save();
+  ctx.clip(boardInteriors);
+  for (const [cell, symbol] of winners) drawWinGlow(symbol, cell.bounds, winElapsed ?? 0);
+  ctx.restore();
+  cells.forEach((column, reel) => {
+    const [left, top, width] = column[0].bounds;
+    const [, bottom, , lastHeight] = column.at(-1).bounds;
+    const height = bottom + lastHeight - top;
+    const pitch = height / column.length;
+    const moving = motion[reel];
+    ctx.save();
+    ctx.beginPath();
+    column.forEach(({ bounds }) => ctx.rect(...bounds));
+    ctx.clip();
+    const reelLeft = reels[reel].left;
+    if (moving?.strip) {
+      if (coveredCells.some(cell => cell.bounds[0] === left)) {
+        const movingCells = new Path2D();
+        for (const cell of column) if (!coveredCells.includes(cell)) movingCells.rect(...cell.bounds);
+        ctx.clip(movingCells);
+      }
+      const first = Math.max(0, Math.floor(-moving.offset) - 1);
+      const last = Math.min(moving.strip.length, first + column.length + 3);
+      for (let slot = first; slot < last; slot++) {
+        drawReelSprite(moving.strip[slot], reelLeft, top + (slot + moving.offset) * pitch, pitch, moving.blur);
+      }
+    } else {
+      column.forEach(({ bounds: [x, y, w, h] }, cell) => {
+        if (coveredCells.includes(column[cell])) return;
+        const symbol = currentBoard[reel][cell];
+        if (symbol === '고정 와일드') return;
+        if (animatedCells?.has(column[cell]) && symbol === '와일드') {
+          drawWinningWild([x, y, w, h], winElapsed);
+        } else if (animatedCells?.has(column[cell]) && rankSymbols.has(symbol)) {
+          drawWinningSymbol(symbol, [x, y, w, h], winElapsed);
+        } else if (animatedCells?.has(column[cell]) && guardianVideos.has(symbol)) {
+          drawGuardianWin(symbol, [x, y, w, h], winElapsed);
+        } else if (mystery && symbol === '미스터리 석판') {
+          const bounds = [x, y, w, h];
+          drawMysteryReveal(mystery.target, bounds, mystery.elapsed);
+          revealedStones.push(bounds);
+        } else {
+          drawSymbol(currentBoard[reel][cell], x, y + (moving?.bounce ?? 0), w, h, moving?.landingMs);
+          if (dimUnmatched && !winners.has(column[cell])) {
+            ctx.fillStyle = `rgba(7, 10, 19, ${nonWinningDim})`;
+            ctx.fillRect(x, y, w, h);
+          }
+        }
+      });
+    }
+    if (moving?.anticipation) {
+      drawBonusAnticipation(left, top, width, height, moving.anticipation.elapsed, moving.anticipation.opacity);
+    }
+    ctx.restore();
+  });
+
+  ctx.strokeStyle = '#42434a';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let reel = 1; reel < reels.length; reel++) {
+    const shared = reels[reel].rows.filter(row => reels[reel - 1].rows.includes(row));
+    const x = reels[reel].left;
+    ctx.moveTo(x, boardTop + shared[0] * tileSize);
+    ctx.lineTo(x, boardTop + (shared.at(-1) + 1) * tileSize);
+  }
+  ctx.stroke();
+  drawReelFrame();
+  ctx.strokeStyle = '#d5aa60';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  const [, centerTop] = cells[2][0].bounds;
+  for (const [y, direction] of [[centerTop - 12, -1], [centerTop + tileSize + 12, 1]]) {
+    ctx.moveTo(821, y);
+    ctx.lineTo(834, y + direction * 10);
+    ctx.lineTo(847, y);
+  }
+  ctx.stroke();
+
+  if (pulse > 0) {
+    const [x, y, width, height] = cells[2][0].bounds;
+    ctx.save();
+    ctx.shadowColor = `rgba(255, 156, 51, ${pulse})`;
+    ctx.shadowBlur = 20;
+    ctx.strokeStyle = `rgba(255, 206, 120, ${pulse * 0.8})`;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 4, y + 4, width - 8, height - 8);
+    ctx.restore();
+  }
+
+  if (mystery && mystery.elapsed >= mysteryChargeDuration) {
+    const elapsed = mystery.elapsed - mysteryChargeDuration;
+    revealedStones.forEach((bounds, index) => drawButterflyBurst(mysteryLight, bounds, elapsed, index));
+  }
+
+  if (winElapsed !== null && winElapsed < winTraceDuration + winBurstDuration) {
+    let index = 0;
+    for (const [cell, symbol] of winners) {
+      if (winElapsed < winTraceDuration) drawWinTracer(symbol, cell.bounds, winElapsed);
+      else drawButterflyBurst(winGlowColors[symbol], cell.bounds, winElapsed - winTraceDuration, index);
+      index++;
+    }
+  }
+  if (currentBoard[2][0] === '고정 와일드' && !coveredCells.includes(cells[2][0])) {
+    ctx.save();
+    if (dimUnmatched && !winners.has(cells[2][0])) ctx.filter = `brightness(${1 - nonWinningDim})`;
+    drawSymbol('고정 와일드', ...cells[2][0].bounds);
+    ctx.restore();
+  }
+}
+
+const reelSound = new Audio('./assets/923719eda18ef0d1a1acb476.wav');
+const winSound = new Audio('./assets/c1c9b5afd796070cd8656fc8.wav');
+
+const dayMusic = new Audio('./assets/a2a2c0df863955d4ae4801aa.mp3');
+const nightMusic = new Audio('./assets/5daab860de26f2c47701958a.mp3');
+for (const track of [dayMusic, nightMusic]) {
+  track.preload = 'none';
+  track.loop = true;
+}
+let musicEnabled = false;
+
+function syncBackgroundMusic() {
+  const active = freeSpinScene ? nightMusic : dayMusic;
+  const inactive = freeSpinScene ? dayMusic : nightMusic;
+  inactive.pause();
+  if (musicEnabled && active.src && active.paused) {
+    active.play().catch(error => console.warn('Background music unavailable', error));
+  }
+}
+
+function playSound(sound) {
+  sound.currentTime = 0;
+  sound.play().catch(error => console.warn('Game sound unavailable', error));
+}
+
+let bonusAudio;
+let bonusEffectsGain;
+const musicVolume = document.querySelector('#music-volume');
+const effectsVolume = document.querySelector('#effects-volume');
+
+function updateAudioVolumes() {
+  const music = musicVolume.valueAsNumber / 100;
+  const effects = effectsVolume.valueAsNumber / 100;
+  dayMusic.volume = nightMusic.volume = .24 * music;
+  reelSound.volume = .55 * effects;
+  winSound.volume = .8 * effects;
+  if (bonusEffectsGain) bonusEffectsGain.gain.value = effects;
+  document.querySelector('#music-volume-value').value = `${musicVolume.value}%`;
+  document.querySelector('#effects-volume-value').value = `${effectsVolume.value}%`;
+}
+
+musicVolume.addEventListener('input', updateAudioVolumes);
+effectsVolume.addEventListener('input', updateAudioVolumes);
+updateAudioVolumes();
+const bonusSoundNotes = {
+  count: [[423, 619, .16, 0, .045, 'triangle'], [746, 826, .19, .07, .039, 'sine']],
+  moon: [[670, 1150, .22, 0, .065, 'triangle'], [1020, 1550, .34, .06, .043, 'sine'], [1680, 1320, .4, .12, .025, 'sine']],
+  goldRay: [[159, 355, .48, 0, .036, 'sawtooth'], [377, 582, .39, .02, .050, 'triangle']],
+  moonRay: [[298, 821, .57, 0, .036, 'sawtooth'], [686, 1280, .52, .03, .046, 'triangle']],
+  goldImpact: [[152, 72, .31, 0, .095, 'sine'], [478, 316, .37, 0, .035, 'triangle']],
+  moonImpact: [[232, 90, .35, 0, .08, 'sine'], [1190, 820, .45, .015, .041, 'triangle']],
+  combined: [[196, 86, .45, 0, .1, 'sine'], [720, 890, .48, 0, .052, 'triangle'], [1180, 1560, .59, .07, .04, 'sine']],
+};
+
+function prepareBonusAudio() {
+  const AudioConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioConstructor) return;
+  if (!bonusAudio) {
+    bonusAudio = new AudioConstructor();
+    bonusEffectsGain = bonusAudio.createGain();
+    bonusEffectsGain.connect(bonusAudio.destination);
+    updateAudioVolumes();
+  }
+  if (bonusAudio.state === 'suspended') bonusAudio.resume().catch(() => {});
+}
+
+function playBonusCue(cue, delay = 0) {
+  if (bonusAudio?.state !== 'running') return;
+  for (const [pitch, endPitch, duration, offset, volume, type] of bonusSoundNotes[cue]) {
+    const start = bonusAudio.currentTime + delay + offset;
+    const end = start + duration;
+    const tone = bonusAudio.createOscillator();
+    const gain = bonusAudio.createGain();
+    tone.type = type;
+    tone.frequency.setValueAtTime(pitch, start);
+    tone.frequency.exponentialRampToValueAtTime(endPitch, end);
+    gain.gain.setValueAtTime(.001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + .024);
+    gain.gain.exponentialRampToValueAtTime(.001, end);
+    tone.connect(gain).connect(bonusEffectsGain);
+    tone.start(start);
+    tone.stop(end + .01);
+  }
+}
+
+function showResult(prefix = '', multiplier = 1) {
+  const wins = evaluate(board);
+  const score = wins.reduce((sum, win) => sum + win.amount * multiplier, 0);
+  stopWinAnimation();
+  draw(board, wins);
+  if (wins.length) playSound(winSound);
+  const winningSymbols = wins.flatMap(win => win.path.map(({ reel, cell }) => board[reel][cell]));
+  const loops = winningSymbols.some(symbol => symbol === '와일드' || rankSymbols.has(symbol) || guardianVideos.has(symbol));
+  if (wins.length && !reducedMotion.matches) {
+    const winningBoard = board;
+    const start = performance.now();
+    function animate(now) {
+      const elapsed = Math.max(0, now - start);
+      if (!loops && elapsed >= winTraceDuration + winBurstDuration) {
+        winAnimationFrame = null;
+        draw(winningBoard, wins);
+        return;
+      }
+      draw(winningBoard, wins, [], 0, null, elapsed);
+      winAnimationFrame = requestAnimationFrame(animate);
+    }
+    winAnimationFrame = requestAnimationFrame(animate);
+  }
+  status.textContent = prefix + (wins.length ? `당첨 ${wins.length}라인 · ${score}점` : '당첨 없음');
+  return score;
+}
+
+function setBusy(value) {
+  busy = value;
+  for (const button of [spin, sample, blueGuardianTest, greenGuardianTest, rankWinTest, bonusTest, freeSpinTest, multiplierTest, wildTest, walkingWildTest, mysteryTest, reset]) button.disabled = value;
+
+}
+
+function play({ testWin = false, testGuardian = guardians[0], testRankWin = false, forceMystery = false, forceBonus = false, forceWild = false, forceFreeSpins = false, testMultiplier = false, pinnedStep = null } = {}) {
+  if (busy && !pinnedStep) return;
+  prepareBonusAudio();
+  musicEnabled = true;
+  syncBackgroundMusic();
+  stopWinAnimation();
+  bonusScore.hidden = true;
+  bonusScore.classList.remove('is-total', 'is-moon-charged');
+  const freeSpin = freeSpinBonus?.markers.length > 0 &&
+    !(testWin || testRankWin || forceMystery || forceBonus || forceWild || forceFreeSpins || pinnedStep);
+  if (freeSpin) {
+    if (!reducedMotion.matches) {
+      const glow = freeSpinsLeft.querySelector('.free-spin-press-glow');
+      glow.getAnimations().forEach(animation => animation.cancel());
+      glow.animate([
+        { opacity: 0, transform: 'scale(.85)', easing: 'ease-out' },
+        { opacity: 1, transform: 'scale(1)', offset: .16 },
+        { opacity: .94, transform: 'scale(1.02)', offset: .42, easing: 'ease-out' },
+        { opacity: 0, transform: 'scale(1.08)' },
+      ], { duration: 1120 });
+    }
+    freeSpinBonus.round++;
+    if (freeSpinBonus.round > 1) playBonusCue('count');
+    const hasBothInnerReels = [1, 3].every(reel => freeSpinBonus.markers.some(marker => marker.reel === reel));
+    if (freeSpinBonus.round >= 3 && hasBothInnerReels) freeSpinBonus.lockedWild = true;
+    updateFreeSpinLabel();
+    moonMultiplier.textContent = '';
+  } else if (freeSpinScene) {
+    freeSpinScene = false;
+    freeSpinBonus = null;
+    updateFreeSpinLabel();
+  }
+  const centerPool = pool.filter(symbol => symbol !== '미스터리 석판');
+  const next = reels.map((reel, index) => reel.rows.map(() => pick(pinnedStep ? regular : index === 2 ? centerPool : pool)));
+  if (pinnedStep) {
+    reels.forEach(({ rows }, reel) => {
+      const row = rows.indexOf(2);
+      next[reel][row] = pinnedStep.cells.includes(cells[reel][row]) ? '워킹 와일드'
+        : pinnedStep.number === 3 && reel > 2 ? 'K' : 'A';
+    });
+  }
+  const mysteryCells = freeSpin ? freeSpinBonus.markers.map(({ reel, row }) => cells[reel][row]) : [];
+  const lockedCell = freeSpin && freeSpinBonus.lockedWild ? cells[2][0] : null;
+  const coveredBonusCells = lockedCell ? [...mysteryCells, lockedCell] : mysteryCells;
+  if (lockedCell) next[2][0] = '고정 와일드';
+  if (freeSpin) {
+    freeSpinBonus.markers.forEach(({ reel, row }) => { next[reel][row] = '미스터리 석판'; });
+  }
+  if (testMultiplier) {
+    reels.forEach((reel, index) => {
+      next[index] = reel.rows.map(row => row === 2 ? 'A' : regular[(index + row) % regular.length]);
+    });
+    next[1][0] = '미스터리 석판';
+  }
+  if (forceWild) {
+    reels.forEach((reel, index) => {
+      next[index] = reel.rows.map(row => index === 2 ? '와일드' : row === 2 ? 'A' : regular[(index + row) % regular.length]);
+    });
+  }
+  if (forceBonus || forceFreeSpins) {
+    reels.forEach((reel, index) => {
+      next[index] = reel.rows.map(row => (forceFreeSpins ? index % 2 === 0 && row === 2 : (index === 0 || index === 4) && row === 1)
+        ? '보너스 가면'
+        : regular[(index + row) % regular.length]);
+    });
+  }
+  if (forceMystery) {
+    reels.forEach((reel, index) => {
+      next[index] = reel.rows.map(row => {
+        if (row === 2) return index === 2 ? '붉은 수호자' : '미스터리 석판';
+        return (index === 0 || index === 4) && row === 1 ? '미스터리 석판' : 'J';
+      });
+    });
+  }
+  if (testWin || testRankWin) {
+    const target = testRankWin ? 'A' : testGuardian;
+    const fillers = ['K', 'Q', 'J'];
+    reels.forEach((reel, index) => {
+      next[index] = reel.rows.map(row => row === 2 ? target : fillers[(row + index) % fillers.length]);
+    });
+  }
+  setBusy(true);
+  status.textContent = pinnedStep ? (pinnedStep.label ?? `워킹 와일드 · ${pinnedStep.number}/3 스핀 중…`) : freeSpin ? `프리스핀 ×${freeSpinBonus.round} · 릴 회전 중…` : '릴 회전 중…';
+  const finish = () => {
+    stage.classList.remove('is-spinning');
+    stopReels = null;
+    spin.textContent = '스핀';
+    spin.disabled = true;
+    reelSound.pause();
+    reelSound.playbackRate = 1;
+    board = next;
+    if (pinnedStep) {
+      pinnedStep.finished();
+      return;
+    }
+    const finishEffects = () => {
+      if (freeSpin) {
+        const bonus = freeSpinBonus;
+        const moonFactor = testMultiplier ? 5 : Math.random() < .18 ? pick([2, 3, 5]) : 1;
+        const moonArrival = moonFactor > 1 ? showMoonMultiplier(moonFactor) : null;
+        const combinedFactor = bonus.round * moonFactor;
+        const score = showResult(`프리스핀 ×${combinedFactor} · `, combinedFactor);
+        const nextMarkers = bonus.markers
+          .map(({ reel, row }) => ({ reel, row: row + 1 }))
+          .filter(({ reel, row }) => row < cells[reel].length);
+        for (const reel of [1, 3]) {
+          if (next[reel][0] === '미스터리 석판' && !bonus.markers.some(marker => marker.reel === reel && marker.row === 0)) {
+            nextMarkers.push({ reel, row: 0 });
+          }
+        }
+        const settle = () => {
+          bonus.total += score;
+          bonus.markers = nextMarkers;
+          updateFreeSpinLabel();
+          if (!nextMarkers.length) {
+            status.textContent = `Free Spins Complete · Total ${bonus.total} pts (${bonus.round} spins)`;
+            bonusScore.textContent = `Total ${bonus.total} pts`;
+            bonusScore.classList.add('is-total');
+            bonusScore.hidden = false;
+          }
+          setBusy(false);
+        };
+        if (reducedMotion.matches) settle();
+        else {
+          const ready = moonArrival?.finished ?? Promise.resolve();
+          ready.then(() => score > 0 ? presentBonusScore(score, bonus.round, moonFactor) : null).then(settle);
+        }
+        return;
+      }
+      if (board.flat().filter(symbol => symbol === '보너스 가면').length >= 3) {
+        startFreeSpinTransition();
+        return;
+      }
+      if (!testWin && !testRankWin && !forceMystery && !forceBonus && !forceWild && Math.random() < 0.18) {
+        revealTotem(pick(['swap', 'multiplier']));
+        return;
+      }
+      showResult(forceMystery ? '미스터리 석판 공개 · 붉은 수호자 · ' : testWin ? '당첨 테스트 · ' : testRankWin ? '저배당 당첨 테스트 · ' : forceBonus ? '보너스 착지 테스트 · ' : forceWild ? '와일드 착지 테스트 · ' : '');
+      setBusy(false);
+    };
+    if (next.some(reel => reel.includes('미스터리 석판'))) {
+      revealMystery(forceMystery ? '붉은 수호자' : pick(regular), finishEffects);
+    } else {
+      finishEffects();
+    }
+  };
+  if (reducedMotion.matches) {
+    finish();
+    return;
+  }
+
+  playSound(reelSound);
+
+  const travel = 44;
+  const reelDurations = next.map((_, reel) => 2025 + reel * 330);
+  const liftDuration = 130;
+  const liftHeight = 0.085;
+  const accelerationDuration = 405;
+  const states = next.map((column, reel) => ({
+    strip: [...column, ...Array.from({ length: travel - column.length }, () => pick(regular)),
+      ...board[reel], pick(regular)],
+    landedAt: null,
+    hasWild: column.includes('와일드'),
+  }));
+  stage.classList.add('is-spinning');
+  const start = performance.now();
+  let previousTime = start;
+  let reelTime = 0;
+  let speed = 1;
+  let landedScatters = 0;
+  let anticipationHold = null;
+  let outlinedReel = -1;
+  let previousOutlinedReel = -1;
+  let outlineChangedAt = 0;
+  let stopRequest = null;
+  if (!pinnedStep) {
+    spin.textContent = 'Stop';
+    spin.disabled = false;
+    stopReels = () => {
+      stopRequest = { start: performance.now(), clock: reelTime };
+      stopReels = null;
+      spin.disabled = true;
+    };
+  }
+  lanterns[0][0].velocity += 83;
+  lanterns[1][0].velocity -= 71;
+
+  function frame(now) {
+    const frameTime = Math.max(0, now - previousTime);
+    const dt = Math.min(50, frameTime);
+    const spinningDt = Math.min(dt, Math.max(0, now - start - liftDuration));
+    previousTime = now;
+    const target = landedScatters >= 2 ? 0.42 : 1;
+    speed += (target - speed) * (1 - Math.exp(-dt / 170));
+    let advance = spinningDt * speed;
+    if (anticipationHold && !stopRequest && now < anticipationHold.until) {
+      advance = Math.min(advance, Math.max(0, anticipationHold.endClock - reelTime)
+        * dt / (anticipationHold.until - now + dt));
+    }
+    reelTime += advance;
+    if (stopRequest) {
+      const stopProgress = Math.min(1, (now - stopRequest.start) / 490);
+      const fastClock = stopRequest.clock + (reelDurations.at(-1) - stopRequest.clock) * stopProgress;
+      reelTime = Math.max(reelTime, fastClock);
+    }
+    if (!reelSound.paused && Math.abs(reelSound.playbackRate - speed) > 0.01) {
+      reelSound.playbackRate = Math.max(0.42, speed);
+    }
+    const liftProgress = Math.min(1, Math.max(0, (now - start) / liftDuration));
+    const lift = liftHeight * liftProgress ** 2 * (3 - 2 * liftProgress);
+    const motion = states.map((state, reel) => {
+      const duration = reelDurations[reel];
+      if (reelTime < duration) {
+        const ramp = Math.min(1, reelTime / accelerationDuration);
+        const smoothRampDistance = ramp ** 3 * (1 - ramp / 2);
+        const earlyRampDistance = ramp ** 2 * (1 - ramp / 3);
+        const distance = accelerationDuration * (0.8 * smoothRampDistance + 0.2 * earlyRampDistance)
+          + Math.max(0, reelTime - accelerationDuration);
+        const linearProgress = distance / (duration - accelerationDuration * 7 / 15);
+        const settleStart = .88;
+        const settle = Math.max(0, (linearProgress - settleStart) / (1 - settleStart));
+        const progress = linearProgress + (1 - settleStart) * settle ** 2 * (1 - settle);
+        const blur = Math.min(1, reelTime / 220) * (stopRequest ? 10 : 4 + 5 * speed) * (1 - settle ** 2);
+        return { strip: state.strip, blur, offset: -travel - lift + (travel + liftHeight) * progress };
+      }
+      if (state.landedAt === null) {
+        state.landedAt = now;
+        landedScatters += next[reel].filter(symbol => symbol === '보너스 가면').length;
+        lanterns.forEach(([body], index) => {
+          const distance = Math.abs(reel - (index === 0 ? 0 : reels.length - 1));
+          body.velocity += (index === 0 ? -1 : 1) * 48 / (1 + distance);
+        });
+      }
+      const landingMs = now - state.landedAt;
+      const t = Math.min(1, landingMs / 420);
+      const settleMs = state.hasWild ? Math.max(wildSweepMs, wildTasselSettle) : 420;
+      if (landingMs >= settleMs) return null;
+      return { landingMs, bounce: t < 1 ? 16 * Math.exp(-4.6 * t) * Math.sin(t * Math.PI * 3.7) * (1 - t) : 0 };
+    });
+    if (motion.every(reel => reel === null)) {
+      finish();
+      return;
+    }
+    const anticipatingIndex = landedScatters >= 2 ? motion.findIndex(reel => reel?.strip) : -1;
+    if (anticipatingIndex !== outlinedReel) {
+      previousOutlinedReel = outlinedReel;
+      outlinedReel = anticipatingIndex;
+      outlineChangedAt = now;
+    }
+    const fade = Math.min(1, (now - outlineChangedAt) / 180);
+    const blend = fade ** 2 * (3 - 2 * fade);
+    if (outlinedReel >= 0) {
+      anticipationHold ??= { until: now + 1100, endClock: reelDurations[outlinedReel] };
+      motion[outlinedReel].anticipation = { elapsed: now - start, opacity: blend };
+    }
+    if (previousOutlinedReel >= 0 && fade < 1) {
+      motion[previousOutlinedReel] ??= {};
+      motion[previousOutlinedReel].anticipation = { elapsed: now - start, opacity: 1 - blend };
+    }
+    draw(next, [], motion, 0, null, null, pinnedStep?.cells ?? coveredBonusCells);
+    if (freeSpin) {
+      const nudge = Math.min(1, (now - start) / 350);
+      mysteryCells.forEach(({ bounds: [x, y, width, height] }, index) => {
+        const offset = freeSpinBonus.markers[index].row > 0 ? height * (1 - nudge ** 2 * (3 - 2 * nudge)) : 0;
+        drawSymbol('미스터리 석판', x, y - offset, width, height);
+      });
+    }
+    if (lockedCell) drawSymbol('고정 와일드', ...lockedCell.bounds);
+    if (pinnedStep) {
+      const age = now - pinnedStep.landedAt;
+      pinnedStep.cells.forEach((cell, side) => {
+        drawWalkingWild(cell.bounds, 1, 0, 12);
+        if (age < winBurstDuration) drawWalkingLanding(cell.bounds, age, side);
+      });
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+spin.addEventListener('click', () => stopReels ? stopReels() : play());
+sample.addEventListener('click', () => play({ testWin: true }));
+blueGuardianTest.addEventListener('click', () => play({ testWin: true, testGuardian: guardians[1] }));
+greenGuardianTest.addEventListener('click', () => play({ testWin: true, testGuardian: guardians[2] }));
+rankWinTest.addEventListener('click', () => play({ testRankWin: true }));
+bonusTest.addEventListener('click', () => play({ forceBonus: true }));
+freeSpinTest.addEventListener('click', () => play({ forceFreeSpins: true }));
+multiplierTest.addEventListener('click', () => {
+  freeSpinScene = true;
+  freeSpinBonus = { round: 3, total: 0, lockedWild: false, markers: [{ reel: 1, row: 0 }] };
+  moonAmbient.hidden = false;
+  play({ testMultiplier: true });
+});
+wildTest.addEventListener('click', () => play({ forceWild: true }));
+walkingWildTest.addEventListener('click', testWalkingWild);
+mysteryTest.addEventListener('click', () => play({ forceMystery: true }));
+
+const transitionWing = new Path2D('M7 22 C35 -78 126 -146 269 -135 C277 -60 228 -3 141 26 C218 32 203 124 121 141 C59 152 22 85 7 22 Z');
+const transitionButterfly = new Path2D();
+transitionButterfly.addPath(transitionWing);
+transitionButterfly.addPath(transitionWing, new DOMMatrix().flipX());
+transitionButterfly.ellipse(0, 17, 9, 73, 0, 0, 2 * Math.PI);
+
+function updateFreeSpinLabel() {
+  syncBackgroundMusic();
+  stage.classList.toggle('is-free-spin', freeSpinScene);
+  freeSpinLabel.hidden = !freeSpinScene;
+  freeSpinsLeft.hidden = !freeSpinScene;
+  progressiveBadge.hidden = !freeSpinScene;
+  moonMultiplier.hidden = !freeSpinScene;
+  moonEnergy.hidden = !freeSpinScene;
+  moonGlass.hidden = !freeSpinScene;
+  moonImpact.hidden = !freeSpinScene;
+  const bonus = freeSpinBonus;
+  if (!bonus?.markers.length) moonAmbient.hidden = true;
+  if (!bonus) return;
+  progressiveValue.textContent = `×${Math.max(1, bonus.round)}`;
+  const remaining = bonus.markers.reduce((longest, { reel, row }) => Math.max(longest, cells[reel].length - row), 0);
+  freeSpinsCount.textContent = String(remaining);
+  freeSpinsCount.dataset.shine = String(remaining);
+  freeSpinLabel.textContent = bonus.markers.length
+    ? `Nudge Free Spins · ${bonus.total} pts`
+    : `Free Spins Complete · ${bonus.total} pts`;
+}
+
+function chargeScoreBadge(color, combined) {
+  playBonusCue(combined ? 'combined' : color === '#9fdcff' ? 'moonImpact' : 'goldImpact');
+  const root = stage.getBoundingClientRect();
+  const target = bonusScore.getBoundingClientRect();
+  bonusImpactRing.style.left = `${target.left - root.left + target.width / 2}px`;
+  bonusImpactRing.style.top = `${target.top - root.top + target.height / 2}px`;
+  bonusImpactRing.style.setProperty('--impact-color', color);
+  bonusImpactRing.getAnimations().forEach(animation => animation.cancel());
+  bonusImpactRing.hidden = false;
+  const ring = bonusImpactRing.animate([
+    { opacity: 0, transform: 'translate(-50%, -50%) scale(.55)', easing: 'ease-out' },
+    { opacity: .68, transform: 'translate(-50%, -50%) scale(.88)', offset: .19 },
+    { opacity: .32, transform: `translate(-50%, -50%) scale(${combined ? 1.85 : 1.4})`, offset: .6 },
+    { opacity: 0, transform: `translate(-50%, -50%) scale(${combined ? 2.55 : 1.95})` },
+  ], { duration: combined ? 1450 : 1120 });
+  ring.onfinish = () => { bonusImpactRing.hidden = true; };
+  bonusScore.animate([
+    { borderColor: '#fff7d6', boxShadow: `0 0 8px 2px #fff9dd, 0 0 31px 10px ${color}, inset 0 0 19px ${color}` },
+    { borderColor: color, boxShadow: `0 0 17px 4px ${color}, inset 0 0 12px ${color}`, offset: .45 },
+    { borderColor: '#cda16c', boxShadow: '0 0 1em #4f338a75' },
+  ], { duration: combined ? 1750 : 1350, easing: 'ease-out' });
+}
+
+function buildScoreLightning(width) {
+  const svg = bonusScoreBeam.querySelector('svg');
+  const ns = svg.namespaceURI;
+  const height = bonusScoreBeam.clientHeight;
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.replaceChildren();
+  for (let i = 0; i < 8; i++) {
+    const arc = document.createElementNS(ns, 'polyline');
+    const points = Array.from({ length: 23 }, (_, j) => {
+      const spread = Math.sin(j / 22 * Math.PI) * (i ? 43 : 11);
+      return `${j * width / 22},${height / 2 + (grain(j, 391 + i) - .5) * spread}`;
+    });
+    arc.setAttribute('points', points.join(' '));
+    arc.setAttribute('class', i ? 'score-beam-arc' : 'score-beam-arc score-beam-core');
+    svg.append(arc);
+    arc.animate([{ opacity: .28 }, { opacity: 1 }, { opacity: .46 }],
+      { duration: 125 + i * 23, delay: i * 13, iterations: 13 });
+  }
+  for (let i = 0; i < 168; i++) {
+    const spark = document.createElementNS(ns, 'circle');
+    spark.setAttribute('class', 'score-beam-spark');
+    spark.setAttribute('cx', String(width * grain(i, 410)));
+    spark.setAttribute('cy', String(height * (.12 + .76 * grain(i, 411))));
+    spark.setAttribute('r', String(.65 + 1.65 * grain(i, 412)));
+    svg.append(spark);
+    const side = i % 2 ? 1 : -1;
+    spark.animate([
+      { opacity: 0, transform: 'translate(-8px, 0)' },
+      { opacity: .95, transform: 'translate(3px, 0)', offset: .24 },
+      { opacity: 0, transform: `translate(${8 + 22 * grain(i, 414)}px, ${side * (6 + 20 * grain(i, 415))}px)` },
+    ], { duration: 230 + 210 * grain(i, 413), delay: 130 + i % 11 * 33, iterations: 6 });
+  }
+}
+
+async function transferBonusMultiplier(source, value, color) {
+  const root = stage.getBoundingClientRect();
+  const origin = source.getBoundingClientRect();
+  const target = bonusScore.getBoundingClientRect();
+  const x = origin.left - root.left + origin.width / 2;
+  const y = origin.top - root.top + origin.height / 2;
+  const dx = target.left - root.left + target.width / 2 - x;
+  const dy = target.top - root.top + target.height / 2 - y;
+  const angle = Math.atan2(dy, dx);
+  bonusScoreBeam.style.left = `${x}px`;
+  bonusScoreBeam.style.top = `${y}px`;
+  const length = Math.hypot(dx, dy);
+  bonusScoreBeam.style.width = `${length}px`;
+  bonusScoreBeam.style.setProperty('--beam-color', color);
+  bonusScoreBeam.hidden = false;
+  const fromMoon = source === moonMultiplier;
+  if (fromMoon) bonusScore.classList.add('is-moon-charged');
+  playBonusCue(fromMoon ? 'moonRay' : 'goldRay');
+  buildScoreLightning(length);
+  bonusScoreBeam.animate([
+    { opacity: 0, transform: `rotate(${angle}rad)`, clipPath: 'inset(-45px 94% -45px -30px)' },
+    { opacity: 1, transform: `rotate(${angle}rad)`, clipPath: 'inset(-45px -30px -45px -30px)', offset: .22 },
+    { opacity: .92, transform: `rotate(${angle}rad)`, clipPath: 'inset(-45px -30px -45px -30px)', offset: .77 },
+    { opacity: 0, transform: `rotate(${angle}rad)`, clipPath: 'inset(-45px -30px -45px -30px)' },
+  ], { duration: 1820, easing: 'ease-out' });
+  bonusScoreTransfer.textContent = `×${value}`;
+  bonusScoreTransfer.style.left = `${x}px`;
+  bonusScoreTransfer.style.top = `${y}px`;
+  bonusScoreTransfer.style.color = color;
+  bonusScoreTransfer.hidden = false;
+  const numberFlight = bonusScoreTransfer.animate([
+    { transform: 'translate(-50%, -50%) scale(.8)', opacity: .5 },
+    { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1.18)`, opacity: 1 },
+  ], { duration: 1030, easing: 'cubic-bezier(.45,.05,.3,1)' });
+  await numberFlight.finished;
+  chargeScoreBadge(color, false);
+  await bonusScoreBeam.getAnimations()[0]?.finished;
+  bonusScoreBeam.hidden = true;
+  bonusScoreTransfer.hidden = true;
+}
+
+function animateBonusScoreArrival(duration, opacity = .7) {
+  return bonusScore.animate([
+    { opacity, transform: 'translate(-50%, calc(-50% - .6em)) scale(.95)', easing: 'cubic-bezier(.23,.68,.34,1)' },
+    { opacity: 1, transform: 'translate(-50%, calc(-50% + .085em)) scale(1.025,.985)', offset: .71 },
+    { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+  ], { duration }).finished;
+}
+
+async function presentBonusScore(total, progressive, moonFactor) {
+  const multiplier = progressive * moonFactor;
+  const base = total / multiplier;
+  bonusScore.textContent = `${base} pts`;
+  bonusScore.hidden = false;
+  status.textContent = `Base Win · ${base} pts`;
+  await animateBonusScoreArrival(360);
+  await transferBonusMultiplier(progressiveValue, progressive, '#ffdc83');
+  if (moonFactor > 1) {
+    bonusScore.textContent = `${base} × ${progressive}`;
+    await animateBonusScoreArrival(245, .86);
+    await transferBonusMultiplier(moonMultiplier, moonFactor, '#9fdcff');
+  }
+  const factors = moonFactor > 1 ? `${progressive} × ${moonFactor}` : progressive;
+  bonusScore.textContent = `${base} × ${factors} = ${total} pts`;
+  status.textContent = `Free Spin ×${multiplier} · ${total} pts`;
+  if (moonFactor > 1) chargeScoreBadge('#d5aaff', true);
+  await animateBonusScoreArrival(315, .83);
+  await bonusScore.animate([{ opacity: 1 }, { opacity: 1, offset: .75 }, { opacity: 0 }],
+    { duration: 2140 }).finished;
+  bonusScore.hidden = true;
+  bonusScore.classList.remove('is-moon-charged');
+}
+
+function showMoonMultiplier(round) {
+  const label = `×${round}`;
+  if (moonMultiplier.textContent === label) return;
+  const upgrade = round > 1;
+  moonMultiplier.textContent = label;
+  moonAmbient.hidden = false;
+  playBonusCue('moon', reducedMotion.matches ? 0 : .24);
+  if (reducedMotion.matches) return;
+  for (const layer of [moonMultiplier, moonEnergy, moonEnergyCore]) {
+    layer.getAnimations().forEach(animation => animation.cancel());
+  }
+  playMoonImpact(upgrade);
+  moonEnergy.animate([
+    { opacity: 0, transform: 'translate(-50%, -50%) scale(.82)' },
+    { opacity: 0.45, transform: 'translate(-50%, -50%) scale(.95)', offset: .27 },
+    { opacity: 1, transform: 'translate(-50%, -50%) scale(1.085)', offset: .52 },
+    { opacity: 0, transform: 'translate(-50%, -50%) scale(1.13)' },
+  ], { duration: 1120, easing: 'ease-in-out' });
+  moonEnergyCore.animate([{ transform: 'rotate(-65deg)' }, { transform: 'rotate(115deg)' }],
+    { duration: 1120, easing: 'ease-out' });
+  return moonMultiplier.animate([
+    { opacity: 0, transform: 'translate(-50%, 10%) scale(.52)' },
+    { opacity: 1, transform: `translate(-50%, -55%) scale(${upgrade ? 1.4 : 1.27})`,
+      textShadow: '0 3px 4px #051d49, 0 0 .28em #85cbff', offset: .48 },
+    { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+  ], { duration: 600, delay: upgrade ? 240 : 520, fill: 'backwards', easing: 'cubic-bezier(.22,.72,.22,1)' });
+}
+
+function playMoonImpact(upgrade) {
+  const lead = upgrade ? 145 : 320;
+  const strength = upgrade ? 1.27 : 1;
+  moonImpact.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
+  const [nearRing, farRing, rays, corona] = moonImpact.children;
+  corona.animate([
+    { opacity: 0, transform: 'scale(.66) rotate(-15deg)' },
+    { opacity: .9, transform: 'scale(1.38) rotate(-4deg)', offset: .29 },
+    { opacity: .46, transform: 'scale(1.78) rotate(5deg)', offset: .58 },
+    { opacity: 0, transform: 'scale(2.42) rotate(22deg)' },
+  ], { duration: 980, delay: lead + 50, easing: 'ease-out' });
+  [nearRing, farRing].forEach((ring, index) => ring.animate([
+    { transform: 'scale(.34)', opacity: .9 },
+    { transform: 'scale(1.8)', opacity: .86, offset: .24 },
+    { transform: `scale(${(3.35 + index * .55) * strength})`, opacity: 0 },
+  ], { duration: upgrade ? 690 : 580, delay: lead + index * 85, easing: 'cubic-bezier(.2,.62,.28,1)' }));
+  rays.animate([
+    { opacity: 0, transform: 'scale(.48) rotate(-7deg)' },
+    { opacity: 1, transform: 'scale(1.65) rotate(3deg)', offset: .16 },
+    { opacity: 0, transform: `scale(${2.65 * strength}) rotate(18deg)` },
+  ], { duration: 510, delay: lead + 10, easing: 'ease-out' });
+  moonImpactSparks.forEach((spark, index) => {
+    if (!upgrade && index >= 18) return;
+    const angle = index * (360 / (upgrade ? moonImpactSparks.length : 18)) + 12 * grain(index, 91);
+    const reach = (580 + 830 * grain(index, 92)) * strength;
+    const sparkScale = .7 + .65 * grain(index, 94);
+    spark.animate([
+      { opacity: 1, transform: `rotate(${angle}deg) translateY(-80%) scaleY(.5)` },
+      { opacity: .9, transform: `rotate(${angle}deg) translateY(-${reach * .44}%) scaleY(${1.4 * sparkScale})`, offset: .32 },
+      { opacity: 0, transform: `rotate(${angle}deg) translateY(-${reach}%) scaleY(.8)` },
+    ], { duration: 560 + 245 * grain(index, 93), delay: lead + 30 + index % 7 * 18, easing: 'ease-out' });
+  });
+}
+
+function prepareLogoGlints() {
+  const logo = document.querySelector('img.game-logo');
+  function makeMasks() {
+    const width = 720;
+    const height = Math.round(width * logo.naturalHeight / logo.naturalWidth);
+    const artwork = document.createElement('canvas');
+    artwork.width = width;
+    artwork.height = height;
+    const paint = artwork.getContext('2d');
+    paint.drawImage(logo, 0, 0, width, height);
+    const source = paint.getImageData(0, 0, width, height);
+    const face = paint.createImageData(width, height);
+    const rim = paint.createImageData(width, height);
+    const letters = new Path2D('M155 126 L158 60 L207 45 L245 56 L264 47 L347 46 L365 78 L433 92 L498 78 L546 76 L566 86 L575 131 L547 161 L190 166 Z M55 163 L91 146 L144 142 L214 158 L311 159 L378 155 L453 158 L496 153 L552 162 L599 176 L656 172 L689 187 L688 235 L647 267 L611 286 L549 289 L533 251 L510 286 L470 299 L434 283 L439 257 L337 250 L250 258 L200 255 L187 280 L146 296 L87 298 L61 285 L56 256 L74 234 L88 208 L56 204 Z');
+    for (let y = 45; y < Math.min(299, height); y++) {
+      for (let x = 55; x < 690; x++) {
+        if (!paint.isPointInPath(letters, x, y)) continue;
+        const i = (y * width + x) * 4;
+        const [r, g, b, alpha] = source.data.subarray(i, i + 4);
+        const chroma = y < 160 ? Math.min(r - 123, r - b - 24, g - 67)
+          : Math.min(r - 103, b - 94, b - g + 3);
+        face.data[i + 3] = alpha * Math.max(0, Math.min(1, chroma / 46));
+      }
+    }
+    for (let y = 48; y < Math.min(300, height); y++) {
+      for (let x = 53; x < 693; x++) {
+        const i = (y * width + x) * 4;
+        const [r, g, b, alpha] = source.data.subarray(i, i + 4);
+        if (r < 135 || r - b < 24 || g < 70) continue;
+        const nearbyFace = [-4, 4, -4 * width, 4 * width].some(delta => face.data[i + delta * 4 + 3] > 130);
+        const insideFace = [-2, 2, -2 * width, 2 * width].every(delta => face.data[i + delta * 4 + 3] > 125);
+        if (nearbyFace && !insideFace) rim.data[i + 3] = alpha;
+      }
+    }
+    document.querySelector('.game-logo-stars').style.setProperty('--logo-ratio', `${width} / ${height}`);
+    for (const [selector, mask] of [['.game-logo-face', face], ['.game-logo-rim', rim]]) {
+      paint.putImageData(mask, 0, 0);
+      const glint = document.querySelector(selector);
+      glint.style.setProperty('--logo-ratio', `${width} / ${height}`);
+      glint.style.setProperty('--logo-mask', `url("${artwork.toDataURL()}")`);
+    }
+  }
+  if (logo.complete && logo.naturalWidth) makeMasks();
+  else logo.addEventListener('load', makeMasks, { once: true });
+}
+
+function populateNightFireflies() {
+  const layer = document.querySelector('#night-fireflies');
+  for (let i = 0; i < 31; i++) {
+    const light = document.createElement('span');
+    light.className = 'night-firefly';
+    const center = i >= 24;
+    const side = i % 2 ? 78 : 5;
+    light.style.left = `${center ? 44 + 12 * grain(i, 227) : side + 15 * grain(i, 227)}%`;
+    light.style.top = `${center ? 82 + 12 * grain(i, 228) : 43 + 48 * grain(i, 228)}%`;
+    light.style.setProperty('--size', `${1.4 + grain(i, 229) * 2}px`);
+    light.style.setProperty('--dx', `${(grain(i, 230) - .5) * 4}vw`);
+    light.style.setProperty('--dy', `${-(.45 + grain(i, 231) * 1.3)}vw`);
+    light.style.setProperty('--speed', `${6 + grain(i, 232) * 8}s`);
+    light.style.setProperty('--delay', `${-grain(i, 233) * 14}s`);
+    layer.append(light);
+  }
+}
+
+function animateBonusPanel() {
+  const sweep = document.querySelector('#bonus-gold-light');
+  const paint = sweep.getContext('2d');
+  const motes = bonusIntro.querySelector('.bonus-motes');
+  if (!motes.childElementCount) {
+    for (let i = 0; i < 18; i++) {
+      const mote = document.createElement('span');
+      mote.className = 'bonus-mote';
+      const vertical = i < 12;
+      mote.style.left = `${vertical ? (i % 2 ? 92 : 2) + grain(i, 211) * 6 : 11 + 78 * grain(i, 212)}%`;
+      mote.style.top = `${vertical ? 12 + 78 * grain(i, 213) : (i % 2 ? 93 : 4)}%`;
+      mote.style.setProperty('--size', `${1.5 + grain(i, 214) * 3}px`);
+      mote.style.setProperty('--speed', `${2.5 + grain(i, 215) * 3}s`);
+      mote.style.setProperty('--delay', `${-grain(i, 216) * 4}s`);
+      motes.append(mote);
+    }
+  }
+  if (reducedMotion.matches) return;
+  const plate = bonusIntro.querySelector('section');
+  const source = new Image();
+  source.onload = () => {
+    const gold = document.createElement('canvas');
+    const { width, height } = sweep;
+    gold.width = width;
+    gold.height = height;
+    const mask = gold.getContext('2d');
+    mask.drawImage(source, 0, 0, width, height);
+    const pixels = mask.getImageData(0, 0, width, height);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const [r, g, b, alpha] = pixels.data.subarray(i, i + 4);
+        const frameRegion = y < 106 || y > 421 || x < 46 || x > 772 ||
+          (x > 285 && x < 533 && y < 153);
+        const warm = Math.max(0, Math.min(1, (r - b - 18) / 42, (g - b - 8) / 33));
+        pixels.data[i + 3] = frameRegion ? alpha * warm : 0;
+      }
+    }
+    mask.putImageData(pixels, 0, 0);
+    const start = performance.now();
+    function render(now) {
+      paint.clearRect(0, 0, width, height);
+      if (bonusIntro.hidden || bonusStart.disabled || reducedMotion.matches) return;
+      const phase = ((now - start) % 3150) / 3150;
+      const x = -width * .32 + phase * width * 1.67;
+      const light = paint.createLinearGradient(x - 75, 0, x + 75, 110);
+      light.addColorStop(0, 'transparent');
+      light.addColorStop(.47, '#ffd791a0');
+      light.addColorStop(.52, '#fff0c6db');
+      light.addColorStop(1, 'transparent');
+      paint.globalCompositeOperation = 'source-over';
+      paint.fillStyle = light;
+      paint.fillRect(0, 0, width, height);
+      paint.globalCompositeOperation = 'destination-in';
+      paint.drawImage(gold, 0, 0);
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+  };
+  source.src = getComputedStyle(plate).backgroundImage.slice(5, -2);
+}
+
+function startFreeSpinTransition() {
+  status.textContent = '보너스 3개 · 프리스핀 진입';
+  const enter = () => {
+    freeSpinScene = true;
+    freeSpinBonus = { round: 0, total: 0, lockedWild: false, markers: [{ reel: 1, row: 0 }, { reel: 3, row: 0 }] };
+    updateFreeSpinLabel();
+    moonMultiplier.textContent = '';
+    bonusParticles.parentElement.hidden = true;
+    draw(board);
+  };
+  const finish = () => {
+    stage.style.removeProperty('--bonus-flash');
+    draw(board);
+    status.textContent = '시작을 눌러 넛지 프리스핀을 시작하세요.';
+    bonusIntro.hidden = false;
+    if (!reducedMotion.matches) {
+      bonusIntro.animate([{ backgroundColor: 'transparent' }, { backgroundColor: '#0d102aa3' }],
+        { duration: 440, easing: 'ease-out' });
+      bonusIntro.querySelector('section').animate([
+        { transform: 'translateY(-45%) scale(.95)', opacity: 0, easing: 'cubic-bezier(.19,.72,.29,1)' },
+        { transform: 'translateY(3.5%) scale(1.012,.982)', opacity: 1, offset: .72, easing: 'ease-out' },
+        { transform: 'translateY(-1.1%) scale(.997,1.005)', opacity: 1, offset: .9, easing: 'ease-in-out' },
+        { transform: 'translateY(0) scale(1)', opacity: 1 },
+      ], { duration: 1030 });
+    }
+    animateBonusPanel();
+    bonusStart.focus();
+  };
+  if (reducedMotion.matches) {
+    enter();
+    finish();
+    return;
+  }
+
+  draw(board);
+  bonusParticles.parentElement.hidden = false;
+  const cx = bonusParticles.width / 2;
+  const cy = bonusParticles.height / 2;
+  const particles = [];
+  const particleCount = 1380;
+  for (let i = 0; i < 7200 && particles.length < particleCount; i++) {
+    const x = (grain(i, 20) - 0.5) * 540;
+    const y = (grain(i, 21) - 0.5) * 284;
+    if (!bonusPainter.isPointInPath(transitionButterfly, x, y)) continue;
+    const stream = i % 10;
+    const direction = (stream + (grain(i, 22) - 0.5) * 0.58) * Math.PI / 5;
+    const vx = Math.cos(direction), vy = Math.sin(direction);
+    const edge = 1 / Math.max(Math.abs(vx) / cx, Math.abs(vy) / cy);
+    const startRadius = edge * (1.1 + grain(i, 26) * 0.65);
+    particles.push({ x, y, sx: vx * startRadius, sy: vy * startRadius,
+      delay: grain(i, 23) * 290, size: 0.25 + grain(i, 24) * 0.64,
+      turn: grain(i, 25) * 360 });
+  }
+  const fullScreenAt = 1440;
+  const switchAt = 2490;
+  const flashDuration = 350;
+  const start = performance.now();
+  function frame(now) {
+    const elapsed = Math.max(0, now - start);
+    if (elapsed >= switchAt && !freeSpinScene) enter();
+    if (elapsed >= switchAt + flashDuration) {
+      finish();
+      return;
+    }
+    if (!freeSpinScene) {
+      const growth = Math.max(0, (elapsed - 600) / (switchAt - 600));
+      const grow = 0.63 * growth + 0.37 * growth ** 1.8;
+      const scale = 1 + 2.7 * grow;
+      const canvasZoom = 1 + 2.0 * grow;
+      const beat = Math.max(0, elapsed - fullScreenAt) / 195;
+      bonusParticles.style.transform = `scale(${canvasZoom})`;
+      bonusParticles.style.filter = `brightness(${1 + 1.53 * grow ** 1.2})`;
+      bonusPainter.clearRect(0, 0, bonusParticles.width, bonusParticles.height);
+      bonusPainter.save();
+      bonusPainter.translate(cx, cy);
+      bonusPainter.globalCompositeOperation = 'lighter';
+      const swarms = [new Path2D(), new Path2D(), new Path2D()];
+      for (const [i, p] of particles.entries()) {
+        if (elapsed < p.delay) continue;
+        const flight = Math.min(1, (elapsed - p.delay) / 485);
+        const arrival = 1 - (1 - flight) ** 2;
+        const span = Math.min(1, Math.abs(p.x) / 270);
+        const flex = Math.sin(Math.max(0, beat - span * 0.85)) ** 2;
+        const curl = Math.sin(flight * Math.PI) * 0.15;
+        const drift = elapsed / 54 + i * 2.4;
+        const x = (p.sx - p.sy * curl) * (1 - arrival)
+          + (p.x + 5 * Math.sin(drift)) * scale * arrival;
+        const y = (p.sy + p.sx * curl) * (1 - arrival)
+          + (p.y - 9 * Math.sin(span * Math.PI) * flex + 5 * Math.cos(drift)) * arrival * scale;
+        const margin = 24 * Math.sqrt(scale);
+        if (Math.abs(x) > cx + margin || Math.abs(y) > cy + margin) continue;
+        const wing = 0.46 + 0.54 * Math.abs(Math.sin(elapsed / 40 + i));
+        const particleSize = p.size * (2 - flight ** 2) * Math.sqrt(scale);
+        const matrix = new DOMMatrix().translate(x, y).rotate(p.turn)
+          .scale(particleSize * wing, particleSize);
+        const swarm = swarms[i % swarms.length];
+        swarm.addPath(butterflyWing, matrix);
+        swarm.addPath(butterflyWing, matrix.flipX());
+      }
+      bonusPainter.shadowColor = '#ae87ff';
+      bonusPainter.shadowBlur = 9;
+      ['#ffdfb7', '#e0b5ff', '#a6f4ec'].forEach((color, index) => {
+        bonusPainter.fillStyle = color;
+        bonusPainter.fill(swarms[index]);
+      });
+      bonusPainter.restore();
+    }
+    const flash = elapsed < switchAt ? Math.max(0, 1 - (switchAt - elapsed) / 300) ** 2
+      : Math.max(0, 1 - (elapsed - switchAt) / flashDuration) ** 2;
+    stage.style.setProperty('--bonus-flash', flash);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+const panelExitButterflies = ['#edc8ff', '#a5ffdf', '#fff0be'].map(color => {
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = 40;
+  const paint = sprite.getContext('2d');
+  const shape = new Path2D();
+  const transform = new DOMMatrix().translate(20, 20);
+  shape.addPath(butterflyWing, transform);
+  shape.addPath(butterflyWing, transform.flipX());
+  paint.fillStyle = color;
+  paint.shadowColor = '#8cffdc';
+  paint.shadowBlur = 5;
+  paint.fill(shape);
+  return sprite;
+});
+
+function scatterBonusPanel() {
+  const layer = bonusParticles.parentElement;
+  const panelElement = bonusIntro.querySelector('section');
+  const panel = panelElement.getBoundingClientRect();
+  const view = stage.getBoundingClientRect();
+  const { width, height } = bonusParticles;
+  const left = (panel.left - view.left) * width / view.width;
+  const top = (panel.top - view.top) * height / view.height;
+  const panelWidth = panel.width * width / view.width;
+  const panelHeight = panel.height * height / view.height;
+  const duration = 1510;
+  const particles = Array.from({ length: 94 }, (_, i) => {
+    const u = grain(i, 346), v = grain(i, 347);
+    return {
+      sprite: panelExitButterflies[i % panelExitButterflies.length],
+      x: left + panelWidth * u,
+      y: top + panelHeight * (.16 + .74 * v),
+      dx: (u - .5) * (180 + 320 * grain(i, 348)),
+      dy: (v - .55) * 290 - 62,
+      delay: 290 * grain(i, 344),
+      lifetime: 850 + 290 * grain(i, 345),
+      size: 40 * (.37 + grain(i, 349) * .78),
+      rotation: (u - .5) * 106 * Math.PI / 180,
+      phase: i,
+    };
+  });
+  const start = performance.now();
+  layer.classList.add('is-panel-exit');
+  layer.hidden = false;
+  bonusParticles.style.removeProperty('transform');
+  bonusParticles.style.removeProperty('filter');
+  bonusIntro.animate([{ opacity: 1 }, { opacity: .74, offset: .26 }, { opacity: .25, offset: .72 }, { opacity: 0 }],
+    { duration: 880, easing: 'ease-out', fill: 'forwards' });
+  const currentPose = getComputedStyle(panelElement).transform;
+  panelElement.getAnimations().forEach(animation => animation.cancel());
+  panelElement.animate([
+    { transform: currentPose === 'none' ? 'scale(1)' : currentPose },
+    { transform: 'scale(1.09)', offset: .48 },
+    { transform: 'scale(1.21)' },
+  ], { duration: 880, easing: 'cubic-bezier(.25,.55,.45,1)', fill: 'forwards' });
+  return new Promise(resolve => {
+    function render(now) {
+      const elapsed = now - start;
+      bonusPainter.clearRect(0, 0, width, height);
+      if (elapsed >= duration) {
+        layer.hidden = true;
+        layer.classList.remove('is-panel-exit');
+        resolve();
+        return;
+      }
+      bonusPainter.save();
+      bonusPainter.globalCompositeOperation = 'lighter';
+      for (const particle of particles) {
+        const time = (elapsed - particle.delay) / particle.lifetime;
+        if (time < 0 || time > 1) continue;
+        const travel = 1 - (1 - time) ** 2;
+        const x = particle.x + particle.dx * travel + Math.sin(time * 5 + particle.phase) * 22 * travel;
+        const y = particle.y + particle.dy * travel;
+        const size = particle.size * (1 - .36 * time);
+        const wings = size * (.4 + .6 * Math.abs(Math.cos(time * 23 + particle.phase)));
+        bonusPainter.save();
+        bonusPainter.translate(x, y);
+        bonusPainter.rotate(particle.rotation);
+        bonusPainter.globalAlpha = Math.min(1, time * 7) * (1 - time) ** .9;
+        bonusPainter.drawImage(particle.sprite, -wings / 2, -size / 2, wings, size);
+        bonusPainter.restore();
+      }
+      bonusPainter.restore();
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+  });
+}
+
+bonusStart.addEventListener('click', async () => {
+  if (bonusIntro.hidden || bonusStart.disabled) return;
+  prepareBonusAudio();
+  bonusStart.disabled = true;
+  if (!reducedMotion.matches) await scatterBonusPanel();
+  bonusIntro.hidden = true;
+  bonusIntro.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
+  bonusStart.disabled = false;
+  moonAmbient.hidden = false;
+  playBonusCue('count');
+  if (!reducedMotion.matches) {
+    await progressiveBadge.animate([
+      { opacity: 0, transform: 'translate(-50%, -42%) scale(.72)' },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1.13)', offset: .65 },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+    ], { duration: 430, easing: 'ease-out' }).finished;
+  }
+  status.textContent = '스핀을 눌러 넛지 프리스핀을 진행하세요.';
+  setBusy(false);
+  spin.focus();
+});
+
+function drawWalkingWild([x, y, width, height], scale, rise, glow, brightness = 0, opacity = 1) {
+  const size = tileSize * scale * 1.035;
+  ctx.save();
+  ctx.globalAlpha = opacity;
+  ctx.shadowColor = '#ffe2a1';
+  ctx.shadowBlur = glow;
+  const left = x + (width - size) / 2;
+  const top = y + (height - size) / 2 - rise;
+  if (brightness > 0) {
+    const cx = x + width / 2;
+    const cy = y + height / 2 - rise;
+    const radius = (0.56 + 0.26 * brightness) * size;
+    const halo = ctx.createRadialGradient(cx, cy, size * 0.28, cx, cy, radius);
+    halo.addColorStop(0, 'rgba(255, 249, 209, 0.82)');
+    halo.addColorStop(0.59, 'rgba(255, 209, 107, 0.38)');
+    halo.addColorStop(1, 'rgba(255, 209, 107, 0)');
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = brightness ** 1.5 * opacity;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = halo;
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    ctx.restore();
+  }
+  ctx.drawImage(walkingWildArt, left, top, size, size);
+  if (brightness > 0) {
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = brightness * opacity;
+    ctx.filter = 'brightness(2.25) saturate(0.5)';
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(walkingWildArt, left, top, size, size);
+  }
+  ctx.restore();
+}
+
+function drawWalkingLanding(bounds, age, number) {
+  drawButterflyBurst('255, 215, 121', bounds, age, number, 162);
+}
+
+function testWalkingWild() {
+  if (busy) return;
+  stopWinAnimation();
+  const positions = [[2], [1, 3], [0, 4], []].map(columns =>
+    columns.map(reel => cells[reel][reels[reel].rows.indexOf(2)]));
+  const hops = positions.length - 1;
+  const chargeMs = 560;
+  const jumpMs = 620;
+  const impactMs = 400;
+  const chargeShrink = 0.12;
+  setBusy(true);
+
+  function move(number) {
+    const from = positions[number - 1];
+    const to = positions[number];
+    status.textContent = to.length ? `워킹 와일드 · ${number}/${hops}칸 이동` : '워킹 와일드 · 양 끝에서 소멸';
+    const spinAfterLanding = landedAt => play({
+      pinnedStep: {
+        cells: to, number, landedAt,
+        finished() {
+          const label = number === hops ? `워킹 와일드 · ${hops}/${hops}회 스핀 완료 · `
+            : `워킹 와일드 · ${number}/${hops} 스핀 결과 · `;
+          showResult(label);
+          if (number === hops) {
+            setBusy(false);
+            return;
+          }
+          const proceed = () => {
+            stopWinAnimation();
+            board = board.map(reel => reel.map(symbol => symbol === '워킹 와일드' ? 'A' : symbol));
+            move(number + 1);
+          };
+          if (reducedMotion.matches) proceed();
+          else setTimeout(proceed, 1600);
+        },
+      },
+    });
+    if (reducedMotion.matches) {
+      spinAfterLanding(performance.now());
+      return;
+    }
+    const start = performance.now();
+    function frame(now) {
+      const elapsed = Math.max(0, now - start);
+      if (!to.length) {
+        const fade = Math.min(1, elapsed / 440);
+        if (fade === 1) {
+          spinAfterLanding(now);
+          return;
+        }
+        draw(board);
+        from.forEach(cell => drawWalkingWild(cell.bounds, 1 - chargeShrink * fade, 12 * fade,
+          18, 0.35 * fade, 1 - fade));
+      } else if (elapsed >= chargeMs + jumpMs + impactMs) {
+        spinAfterLanding(start + chargeMs + jumpMs);
+        return;
+      } else if (elapsed < chargeMs) {
+        const progress = elapsed / chargeMs;
+        const charge = progress * progress * (3 - 2 * progress);
+        draw(board, [], [], 0, null, null, from);
+        from.forEach(cell =>
+          drawWalkingWild(cell.bounds,
+            1 - chargeShrink * charge, 0, 12 + 64 * charge, charge));
+      } else if (elapsed < chargeMs + jumpMs) {
+        const jump = (elapsed - chargeMs) / jumpMs;
+        const across = jump ** 2.55;
+        const arc = 4 * across * (1 - across);
+        draw(board);
+        to.forEach((cell, side) => {
+          const [x, y, width, height] = (from[side] ?? from[0]).bounds;
+          drawWalkingWild([x + (cell.bounds[0] - x) * across, y, width, height],
+            1 - chargeShrink * (1 - across) + 0.20 * arc, 52 * arc, 76 - 39 * across, 1 - 0.33 * across);
+        });
+      } else {
+        const age = elapsed - chargeMs - jumpMs;
+        const settle = age / impactMs;
+        const impact = 1 - settle;
+        const recoil = 7 * impact ** 2 * Math.sin(settle * Math.PI * 6);
+        const bounce = -7 * impact ** 3 * Math.cos(settle * Math.PI * 3);
+        draw(board, [], [], 0, null, null, to);
+        to.forEach((cell, side) => {
+          const [x, y, width, height] = cell.bounds;
+          drawWalkingWild([x + recoil * (side === 0 ? -1 : 1), y, width, height],
+            1 - 0.08 * impact ** 3, bounce,
+            12 + 25 * impact, 0.67 * impact ** 1.4);
+          drawWalkingLanding(cell.bounds, age, side);
+        });
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  move(1);
+}
+
+function revealMystery(target, finished) {
+  status.textContent = '미스터리 석판이 빛납니다…';
+  const apply = () => {
+    board = board.map(reel => reel.map(symbol => symbol === '미스터리 석판' ? target : symbol));
+    finished();
+  };
+  if (reducedMotion.matches) {
+    apply();
+    return;
+  }
+  const start = performance.now();
+  function frame(now) {
+    const elapsed = Math.max(0, now - start);
+    if (elapsed >= mysteryChargeDuration + winBurstDuration) {
+      apply();
+      return;
+    }
+    draw(board, [], [], 0, { target, elapsed });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function revealTotem(effect) {
+  const chosen = effect === 'swap' ? pick(guardians) : null;
+  const multiplier = chosen ? 1 : pick([2, 3, 5]);
+  const label = chosen ? `수호령 교체 · ${chosen}` : `당첨 배수 ×${multiplier}`;
+  const resolveEffect = () => {
+    if (chosen) {
+      board = board.map(reel => reel.map(symbol => guardians.includes(symbol) ? chosen : symbol));
+    }
+    showResult(`장승 발동 · ${label} · `, multiplier);
+    setBusy(false);
+  };
+  status.textContent = `장승 발동 · ${label}`;
+  if (reducedMotion.matches) {
+    resolveEffect();
+    return;
+  }
+  const start = performance.now();
+  function frame(now) {
+    const t = Math.min(1, Math.max(0, (now - start) / 760));
+    if (t === 1) {
+      resolveEffect();
+      return;
+    }
+    draw(board, [], [], Math.sin(t * Math.PI));
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+reset.addEventListener('click', () => {
+  bonusScore.hidden = true;
+  bonusScore.classList.remove('is-total', 'is-moon-charged');
+  freeSpinScene = false;
+  freeSpinBonus = null;
+  updateFreeSpinLabel();
+  stopWinAnimation();
+  board = initial;
+  draw(board);
+  status.textContent = '스핀을 돌리거나 당첨 테스트를 실행하세요.';
+});
+
+function loadImage(image, path) {
+  return new Promise((resolve, reject) => {
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    image.src = embeddedImages[path.split('?')[0]];
+  });
+}
+
+Promise.all([
+  loadImage(scene, 'scene-temple-lake-day.png'),
+  loadImage(freeSpinBackground, 'scene-temple-lake-clear-moon.png'),
+  loadImage(frameEave, 'frame-eave-upturned.png'),
+  loadImage(lockedWildArt, 'symbols/wild-locked-crest.png'),
+  loadImage(walkingWildArt, 'symbols/wild-walking.png?v=teal'),
+  loadImage(new Image(), 'symbols/bonus-wordmark.png').then(image => { bonusWordmark = image; }),
+  loadImage(bonusMoon, 'symbols/bonus-full-moon.png'),
+  loadImage(wildTasselArt, 'symbols/wild-tassel.png').then(prepareWildPendant),
+  loadImage(mysteryBackplate, 'symbols/mystery-square-backplate.png'),
+  loadImage(bonusBase, 'symbols/bonus-backdrop.png'),
+  loadImage(redGuardianStill, 'symbols/guardian-red-video-still.png'),
+  loadImage(redGuardianAtlas, 'symbols/guardian-red-video-atlas.png'),
+  loadImage(blueGuardianStill, 'symbols/guardian-blue-video-still.png'),
+  loadImage(blueGuardianAtlas, 'symbols/guardian-blue-video-atlas.png'),
+  loadImage(greenGuardianStill, 'symbols/guardian-green-video-still.png'),
+  loadImage(greenGuardianAtlas, 'symbols/guardian-green-video-atlas.png'),
+  loadImage(guardianFrameArt, 'symbols/guardian-crest-frame.png').then(() => {
+    guardianVideos.get(guardians[0]).frame = buildGuardianFrame();
+    guardianVideos.get(guardians[1]).frame = buildGuardianFrame([0.67, 0.19, 1]);
+    guardianVideos.get(guardians[2]).frame = buildGuardianFrame([0.14, 0.75, 0.31]);
+  }),
+  ...Object.entries(spriteFiles).map(async ([symbol, filename]) => {
+    const isRank = rankSymbols.has(symbol);
+    const version = isRank ? 'painted-gem-contrast' : 'moon-mirror';
+    const image = await loadImage(new Image(), `symbols/${filename}.png?v=${version}`);
+    const graded = document.createElement('canvas');
+    graded.width = image.naturalWidth;
+    graded.height = image.naturalHeight;
+    const grade = graded.getContext('2d');
+    grade.filter = isRank ? 'contrast(1.05) saturate(1.04)' : 'saturate(0.90) brightness(0.96) contrast(0.98)';
+    grade.drawImage(image, 0, 0);
+    sprites.set(symbol, graded);
+    if (symbol === '와일드') wildSweepMasks = buildWildSweepMasks(graded);
+    if (symbol === '미스터리 석판') mysteryGoldenButterfly = buildMysteryGoldenButterfly(graded);
+  }),
+]).then(() => {
+  prepareRulebook();
+  prepareReelSprites();
+  prepareLogoGlints();
+  populateNightFireflies();
+  animateDayLake();
+  animateWaterReflection();
+  if (!reducedMotion.matches) animateLanterns(performance.now());
+  draw(board);
+  setBusy(false);
+  status.textContent = '스핀을 돌리거나 당첨 테스트를 실행하세요.';
+}).catch(() => {
+  status.textContent = '장면 또는 심볼 이미지를 불러오지 못했습니다.';
+});
+
+</script>
+<script>
+{
+  const toggle = document.querySelector('#test-toggle');
+  const panel = document.querySelector('#test-panel');
+  function setTestPanelOpen(open) {
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+  }
+  toggle.addEventListener('click', () => setTestPanelOpen(panel.hidden));
+  panel.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (button && button.id !== 'rulebook-open') {
+      setTestPanelOpen(false);
+      toggle.focus();
+    }
+  });
+  document.addEventListener('click', event => {
+    if (!panel.hidden && !event.target.closest('.test-tools')) setTestPanelOpen(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !panel.hidden && !document.querySelector('#rulebook').open) {
+      setTestPanelOpen(false);
+      toggle.focus();
+    }
+  });
+}
+</script>
+</body>
+</html>
